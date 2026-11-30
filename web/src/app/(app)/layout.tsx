@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 
 import { AppShell } from "@/components/app-shell";
 import { useAuth } from "@/components/auth-provider";
+import { VerifyEmail } from "@/components/auth/verify-email";
 import { ToastProvider } from "@/components/ui/toast";
 import { ActiveWorkoutProvider } from "@/components/workout/active-workout-provider";
 
@@ -12,7 +13,7 @@ import { ActiveWorkoutProvider } from "@/components/workout/active-workout-provi
 // equivalent of the Expo tabs layout's Redirect-to-Login pattern.
 // Server-side session checks (Firebase Admin + cookies) can layer in later.
 export default function ProtectedLayout({ children }: PropsWithChildren) {
-  const { user, loading } = useAuth();
+  const { user, loading, emailVerified } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
@@ -30,6 +31,9 @@ export default function ProtectedLayout({ children }: PropsWithChildren) {
       </div>
     );
   }
+
+  // Email verification: no app until the email is confirmed.
+  if (!emailVerified) return <VerifyEmail />;
 
   return (
     <ActiveWorkoutProvider>

@@ -80,9 +80,47 @@ async function submitLogin(page: Page, email: string, button: RegExp): Promise<v
   await expect(page).toHaveURL(/\/home$/);
 }
 
-/** Creates an account through the login page and waits for Home. */
+/**
+ * Fills the login form and creates the account. It lands on "Check your
+ * email" (email verification) without confirming it.
+ */
+export async function signUpUnverified(page: Page, email: string): Promise<void> {
+  await page.goto("/login");
+  const emptyField = page.getByText("Enter both email and password to continue.");
+  const verify = page.getByRole("heading", { name: "Check your email" });
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await page.getByLabel("Email address").fill(email);
+    await page.getByLabel("Password").fill(TEST_PASSWORD);
+    await page.getByRole("button", { name: /^create account$/i }).click();
+    await expect(emptyField.or(verify).first()).toBeVisible({ timeout: 15_000 });
+    if (!(await emptyField.isVisible())) break;
+  }
+  await expect(verify).toBeVisible();
+}
+
+/** Taps the confirmation link the Auth emulator "sent" to `email`. */
+export async function confirmEmail(email: string): Promise<void> {
+  let link: string | undefined;
+  for (let attempt = 0; attempt < 20 && !link; attempt++) {
+    const response = await fetch(`${AUTH}/emulator/v1/projects/${PROJECT}/oobCodes`);
+    expect(response.ok).toBe(true);
+    const { oobCodes = [] } = (await response.json()) as {
+      oobCodes?: { email: string; requestType: string; oobLink: string }[];
+    };
+    link = oobCodes.filter((code) => code.email === email && code.requestType === "VERIFY_EMAIL").at(-1)?.oobLink;
+    if (!link) await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  if (!link) throw new Error(`No confirmation email for ${email}`);
+  expect((await fetch(link)).ok).toBe(true);
+}
+
+/** Creates an account through the login page, confirms the email and waits for Home. */
 export async function signUp(page: Page, email: string): Promise<void> {
-  await submitLogin(page, email, /^create account$/i);
+  await signUpUnverified(page, email);
+  await confirmEmail(email);
+  await page.getByRole("button", { name: "I've confirmed it" }).click();
+  await expect(page.getByRole("heading", { name: "Home" })).toBeVisible({ timeout: 15_000 });
+  await expect(page).toHaveURL(/\/home$/);
 }
 
 export async function signIn(page: Page, email: string): Promise<void> {

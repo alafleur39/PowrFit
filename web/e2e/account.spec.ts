@@ -2,13 +2,16 @@ import { expect, test } from "@playwright/test";
 
 import {
   TEST_PASSWORD,
+  confirmEmail,
   expectLabelledControls,
   expectNoSidewaysScroll,
   listDocuments,
   logSet,
   openAccountMenu,
   resetEmulators,
+  signIn,
   signUp,
+  signUpUnverified,
   testEmail,
 } from "./helpers";
 
@@ -16,6 +19,43 @@ import {
 
 test.beforeEach(async () => {
   await resetEmulators();
+});
+
+test("a new account must confirm its email before using the app", async ({ page, isMobile }) => {
+  const email = testEmail("verify");
+  await signUpUnverified(page, email);
+  await expect(page.getByText(email)).toBeVisible();
+  // No tabs and no app until it's confirmed, even by typing a URL.
+  await page.goto("/progress");
+  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Progress" })).toHaveCount(0);
+  await expectNoSidewaysScroll(page, "Check your email");
+  await expectLabelledControls(page, "Check your email");
+
+  await page.getByRole("button", { name: "I've confirmed it" }).click();
+  await expect(page.getByText("Not confirmed yet. Tap the link in the email first.")).toBeVisible();
+
+  await page.getByRole("button", { name: "Send it again" }).click();
+  await expect(page.getByText("Sent. Check your spam folder too.")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Send it again in \d+s$/ })).toBeDisabled();
+
+  await confirmEmail(email);
+  await page.getByRole("button", { name: "I've confirmed it" }).click();
+  // The page they asked for opens right away.
+  await expect(page.getByRole("heading", { name: "Progress", level: 1 })).toBeVisible();
+
+  // Once confirmed, signing in goes straight to the app.
+  await openAccountMenu(page, isMobile);
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await signIn(page, email);
+});
+
+test("someone who used another person's email can back out", async ({ page }) => {
+  await signUpUnverified(page, testEmail("wrong"));
+  await page.getByRole("button", { name: "Use a different email" }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByRole("button", { name: /^create account$/i })).toBeVisible();
 });
 
 test("the privacy page is public and linked from login and Profile", async ({ page }) => {

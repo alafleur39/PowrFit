@@ -12,6 +12,7 @@ import {
 import {
   createUserWithEmailAndPassword,
   onAuthStateChanged,
+  sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signOut as firebaseSignOut,
@@ -32,6 +33,12 @@ type AuthContextValue = {
   signOut: () => Promise<void>;
   /** Emails a reset link (P5-04, D29) from Firebase's built-in template. */
   resetPassword: (email: string) => Promise<void>;
+  /** The signed-in email has been confirmed by tapping the emailed link. */
+  emailVerified: boolean;
+  /** Asks Firebase again (after the link was tapped); resolves to the new answer. */
+  refreshVerification: () => Promise<boolean>;
+  /** Sends the confirmation link again. */
+  resendVerification: () => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -39,6 +46,9 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 export function AuthProvider({ children }: PropsWithChildren) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  // Kept apart from `user`: reload() changes the same User object, which
+  // React wouldn't notice.
+  const [emailVerified, setEmailVerified] = useState(false);
 
   useEffect(() => {
     // Keep listening for account changes so we always know who is signed in.
@@ -46,6 +56,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       // Errors in Sentry show which account hit them: the id only, never the email.
       Sentry.setUser(nextUser ? { id: nextUser.uid } : null);
       setUser(nextUser);
+      setEmailVerified(nextUser?.emailVerified ?? false);
       setLoading(false);
     });
 
@@ -61,6 +72,10 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const signUp = useCallback(async (email: string, password: string) => {
     const credential = await createUserWithEmailAndPassword(auth, email, password);
     setUser(credential.user);
+    setEmailVerified(false);
+    // Email verification: proves the address belongs to whoever signed up.
+    // A failed send isn't fatal; the confirm screen can send it again.
+    sendEmailVerification(credential.user).catch((err) => console.error("Sending the confirmation email failed", err));
     return credential.user;
   }, []);
 
@@ -71,9 +86,23 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
   const resetPassword = useCallback((email: string) => sendPasswordResetEmail(auth, email), []);
 
+  const refreshVerification = useCallback(async () => {
+    const current = auth.currentUser;
+    if (!current) return false;
+    await current.reload();
+    // A fresh token carries email_verified to the database rules and our APIs.
+    if (current.emailVerified) await current.getIdToken(true);
+    setEmailVerified(current.emailVerified);
+    return current.emailVerified;
+  }, []);
+
+  const resendVerification = useCallback(async () => {
+    if (auth.currentUser) await sendEmailVerification(auth.currentUser);
+  }, []);
+
   const value = useMemo(
-    () => ({ user, loading, signIn, signUp, signOut, resetPassword }),
-    [loading, signIn, signOut, signUp, resetPassword, user]
+    () => ({ user, loading, signIn, signUp, signOut, resetPassword, emailVerified, refreshVerification, resendVerification }),
+    [loading, signIn, signOut, signUp, resetPassword, user, emailVerified, refreshVerification, resendVerification]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
