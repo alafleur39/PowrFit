@@ -11,12 +11,18 @@ const EMULATORS = process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATORS === "true";
 // player. App Check (Phase 8) loads reCAPTCHA v3 from Google, which runs in
 // a hidden Google frame, and swaps its result for a Firebase token. Next needs inline
 // scripts to start the page (and eval in dev). Pages can't be framed.
+// Google and Apple sign-in (1.1) open Firebase's pop-up, which loads
+// Google's API script and talks to the page through a hidden frame on the
+// Firebase auth domain (the Auth emulator in tests).
+const AUTH_FRAME = EMULATORS
+  ? "http://127.0.0.1:9099"
+  : `https://${process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN ?? "powrfit-5038a.firebaseapp.com"}`;
 const CSP = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${DEV ? " 'unsafe-eval'" : ""} https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/`,
+  `script-src 'self' 'unsafe-inline'${DEV ? " 'unsafe-eval'" : ""} https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/ https://apis.google.com`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https://i.ytimg.com",
-  "frame-src https://www.youtube-nocookie.com https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/",
+  `frame-src https://www.youtube-nocookie.com https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/ ${AUTH_FRAME}`,
   "font-src 'self'",
   [
     "connect-src 'self'",

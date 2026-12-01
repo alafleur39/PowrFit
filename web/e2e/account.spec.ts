@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 import {
   TEST_PASSWORD,
@@ -55,7 +55,66 @@ test("someone who used another person's email can back out", async ({ page }) =>
   await signUpUnverified(page, testEmail("wrong"));
   await page.getByRole("button", { name: "Use a different email" }).click();
   await expect(page).toHaveURL(/\/login$/);
-  await expect(page.getByRole("button", { name: /^create account$/i })).toBeVisible();
+  await expect(page.getByRole("radio", { name: "Create account" })).toBeVisible();
+});
+
+/** Finishes the Auth emulator's pretend Google or Apple window as `email`. */
+async function finishEmulatorPopup(popup: Page, email: string): Promise<void> {
+  await popup.waitForLoadState();
+  const field = popup.locator("#email-input");
+  // The button can be clicked before the window's script is ready; try again.
+  for (let attempt = 0; attempt < 5 && !(await field.isVisible()); attempt++) {
+    await popup.getByRole("button", { name: /add new account/i }).click();
+    await field.waitFor({ timeout: 2_000 }).catch(() => {});
+  }
+  await field.fill(email);
+  await popup.getByRole("button", { name: /^sign in with/i }).click();
+}
+
+test("Google sign-in needs no email check, and deleting asks Google again", async ({ page }) => {
+  const email = testEmail("google");
+  await page.goto("/login");
+  await expect(page.getByRole("button", { name: "Continue with Apple" })).toBeVisible();
+  const popup = page.waitForEvent("popup");
+  await page.getByRole("button", { name: "Continue with Google" }).click();
+  await finishEmulatorPopup(await popup, email);
+  // Google already confirmed the email: straight to the app.
+  await expect(page.getByRole("heading", { name: "Home" })).toBeVisible({ timeout: 15_000 });
+
+  await page.goto("/profile");
+  await page.getByRole("button", { name: "Delete account" }).click();
+  const dialog = page.getByRole("dialog", { name: "Delete your account?" });
+  await expect(dialog.getByText("To confirm, sign in with Google again.")).toBeVisible();
+  await expect(dialog.getByLabel("Password")).toHaveCount(0);
+  const again = page.waitForEvent("popup");
+  await dialog.getByRole("button", { name: "Delete forever" }).click();
+  const second = await again;
+  await second.waitForLoadState();
+  // The emulator lists the account already used; pick it.
+  await second.getByText(email).first().click();
+  await expect(page).toHaveURL(/\/login$/, { timeout: 20_000 });
+});
+
+test("the login screen switches between sign in and create account", async ({ page }) => {
+  await page.goto("/login");
+  await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
+  const password = page.getByLabel("Password", { exact: true });
+  await expect(password).toHaveAttribute("autocomplete", "current-password");
+  await page.getByRole("button", { name: "Show password" }).click();
+  await expect(password).toHaveAttribute("type", "text");
+  await page.getByRole("button", { name: "Hide password" }).click();
+  await expect(password).toHaveAttribute("type", "password");
+
+  await page.getByRole("radio", { name: "Create account" }).click();
+  await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
+  await expect(password).toHaveAttribute("autocomplete", "new-password");
+  await expect(page.getByRole("button", { name: "Forgot password?" })).toHaveCount(0);
+  await page.getByLabel("Email address").fill(testEmail("short"));
+  await password.fill("short");
+  await page.getByRole("button", { name: /^create account$/i }).click();
+  await expect(page.getByText("Use at least 8 characters for your password.")).toBeVisible();
+  await expectNoSidewaysScroll(page, "Login");
+  await expectLabelledControls(page, "Login");
 });
 
 test("the privacy page is public and linked from login and Profile", async ({ page }) => {
@@ -134,7 +193,7 @@ test("deleting an account removes its data and login", async ({ page, isMobile }
 
   // The login is gone too.
   await page.getByLabel("Email address").fill(email);
-  await page.getByLabel("Password").fill(TEST_PASSWORD);
+  await page.getByLabel("Password", { exact: true }).fill(TEST_PASSWORD);
   await page.getByRole("button", { name: /^sign in$/i }).click();
   await expect(page.getByText(/Incorrect email or password|couldn.t find an account/)).toBeVisible();
 });

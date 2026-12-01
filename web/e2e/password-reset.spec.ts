@@ -57,7 +57,7 @@ test("a forgotten password can be reset from the login page", async ({ page, bro
   );
   expect(reset.ok).toBe(true);
 
-  await login.getByLabel("Password").fill(NEW_PASSWORD);
+  await login.getByLabel("Password", { exact: true }).fill(NEW_PASSWORD);
   await login.getByRole("button", { name: /^sign in$/i }).click();
   await expect(login.getByRole("heading", { name: "Home" })).toBeVisible({ timeout: 15_000 });
   await context.close();

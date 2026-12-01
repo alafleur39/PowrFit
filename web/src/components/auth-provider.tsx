@@ -21,6 +21,8 @@ import {
 
 import * as Sentry from "@sentry/react";
 
+import type { SocialProvider } from "@/lib/auth/social";
+import { signInWithSocial } from "@/lib/auth/social-sign-in";
 import { auth } from "@/lib/firebase";
 
 // Port of the Expo app's src/auth/AuthProvider.tsx — same context shape so the
@@ -30,6 +32,8 @@ type AuthContextValue = {
   loading: boolean;
   signIn: (email: string, password: string) => Promise<User>;
   signUp: (email: string, password: string) => Promise<User>;
+  /** Google or Apple: signs in, or creates the account the first time. */
+  signInWithProvider: (provider: SocialProvider) => Promise<User>;
   signOut: () => Promise<void>;
   /** Emails a reset link (P5-04, D29) from Firebase's built-in template. */
   resetPassword: (email: string) => Promise<void>;
@@ -79,6 +83,13 @@ export function AuthProvider({ children }: PropsWithChildren) {
     return credential.user;
   }, []);
 
+  const signInWithProvider = useCallback(async (provider: SocialProvider) => {
+    const signedIn = await signInWithSocial(provider);
+    setUser(signedIn);
+    setEmailVerified(signedIn.emailVerified);
+    return signedIn;
+  }, []);
+
   const signOut = useCallback(async () => {
     await firebaseSignOut(auth);
     setUser(null);
@@ -101,8 +112,19 @@ export function AuthProvider({ children }: PropsWithChildren) {
   }, []);
 
   const value = useMemo(
-    () => ({ user, loading, signIn, signUp, signOut, resetPassword, emailVerified, refreshVerification, resendVerification }),
-    [loading, signIn, signOut, signUp, resetPassword, user, emailVerified, refreshVerification, resendVerification]
+    () => ({
+      user,
+      loading,
+      signIn,
+      signUp,
+      signInWithProvider,
+      signOut,
+      resetPassword,
+      emailVerified,
+      refreshVerification,
+      resendVerification,
+    }),
+    [loading, signIn, signOut, signUp, signInWithProvider, resetPassword, user, emailVerified, refreshVerification, resendVerification]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

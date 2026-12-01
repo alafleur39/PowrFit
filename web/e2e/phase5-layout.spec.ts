@@ -34,7 +34,8 @@ const button = (page: Page, name: string) => page.getByRole("button", { name, ex
 
 test("polish: tap targets, wording and fit", async ({ page, isMobile }) => {
   await page.goto("/login");
-  for (const name of ["Sign in", "Create account", "Forgot password?"]) await expect44(button(page, name), name);
+  for (const name of ["Sign in", "Forgot password?", "Show password"]) await expect44(button(page, name), name);
+  await expect44(page.getByRole("radio", { name: "Create account" }), "Create account switch");
   await expect44(page.getByLabel("Email address"), "Email field");
 
   await signUp(page, testEmail("polish"));

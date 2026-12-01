@@ -17,13 +17,18 @@ export default function PrivacyPage() {
         PowrFit
       </Link>
       <h1 className="mt-2 text-title1 font-bold">Privacy</h1>
-      <p className="mt-1 text-footnote text-muted-foreground">Last updated November 27, 2026.</p>
+      <p className="mt-1 text-footnote text-muted-foreground">Last updated December 1, 2026.</p>
 
       <div className="mt-6 flex flex-col gap-6 text-body leading-relaxed">
         <section>
           <h2 className="text-headline font-bold">What PowrFit stores</h2>
           <ul className="mt-2 list-disc pl-5 text-muted-foreground">
             <li>Your email address and password, to sign you in. The password is never stored in readable form.</li>
+            <li>
+              If you continue with Google or Apple, only your email address and an account id from them. PowrFit never
+              sees your Google or Apple password. With Apple&apos;s Hide My Email, we only see the private address Apple
+              gives us.
+            </li>
             <li>The workouts you log: exercises, sets, weights, reps, cardio times and distances, notes, and when you trained.</li>
             <li>The routines you create, and whether you use kg or lb.</li>
             <li>The name and avatar color you pick in your profile. There are no profile photos.</li>

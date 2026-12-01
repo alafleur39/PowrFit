@@ -59,8 +59,11 @@ describe("components use tokens only", () => {
     ["a monospace font", /\bfont-mono\b/],
     ["glows, shadows or blur", /\bshadow-(?:xs|sm|md|lg|xl|2xl|\[)|backdrop-blur|brand-glow/],
   ];
-  // The <meta name="theme-color"> value has to be a literal.
-  const allowed = (file: string, line: string) => file.endsWith("app/layout.tsx") && line.includes("themeColor");
+  // The <meta name="theme-color"> value has to be a literal, and Google's
+  // "G" logo must keep Google's own four colors (its branding rules).
+  const allowed = (file: string, line: string) =>
+    (file.endsWith("app/layout.tsx") && line.includes("themeColor")) ||
+    (file.endsWith("components/auth/social-buttons.tsx") && /^<path fill="#[0-9A-F]{6}" d=/.test(line.trim()));
 
   it.each(banned)("no %s", (_label, pattern) => {
     const hits = sourceFiles.flatMap(({ file, text }) =>

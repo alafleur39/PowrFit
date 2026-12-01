@@ -42,6 +42,8 @@ export default defineConfig({
       // emulator's unsigned sign-in tokens.
       env: {
         NEXT_PUBLIC_FEEDBACK_URL: "https://example.com/powrfit-feedback",
+        // Google and Apple buttons: the Auth emulator answers with its own pretend sign-in window.
+        NEXT_PUBLIC_SIGN_IN_PROVIDERS: "google,apple",
         GYMS_PROVIDER: "fake",
         GYMS_TRUST_EMULATOR_TOKENS: "1",
         VIDEOS_PROVIDER: "fake",

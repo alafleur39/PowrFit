@@ -71,7 +71,7 @@ async function submitLogin(page: Page, email: string, button: RegExp): Promise<v
   const emptyField = page.getByText("Enter both email and password to continue.");
   for (let attempt = 0; attempt < 3; attempt++) {
     await page.getByLabel("Email address").fill(email);
-    await page.getByLabel("Password").fill(TEST_PASSWORD);
+    await page.getByLabel("Password", { exact: true }).fill(TEST_PASSWORD);
     await page.getByRole("button", { name: button }).click();
     const home = page.getByRole("heading", { name: "Home" });
     await expect(emptyField.or(home).first()).toBeVisible({ timeout: 15_000 });
@@ -89,8 +89,10 @@ export async function signUpUnverified(page: Page, email: string): Promise<void>
   const emptyField = page.getByText("Enter both email and password to continue.");
   const verify = page.getByRole("heading", { name: "Check your email" });
   for (let attempt = 0; attempt < 3; attempt++) {
+    // The login screen opens on Sign in; switch it to Create account.
+    await page.getByRole("radio", { name: "Create account" }).click();
     await page.getByLabel("Email address").fill(email);
-    await page.getByLabel("Password").fill(TEST_PASSWORD);
+    await page.getByLabel("Password", { exact: true }).fill(TEST_PASSWORD);
     await page.getByRole("button", { name: /^create account$/i }).click();
     await expect(emptyField.or(verify).first()).toBeVisible({ timeout: 15_000 });
     if (!(await emptyField.isVisible())) break;

@@ -73,8 +73,8 @@ if (appCheckKey && !(globalThis as { __powrfitAppCheck?: boolean }).__powrfitApp
 
 // In the iOS app (P7-02) getAuth's popup and redirect helper tries to load
 // Google's sign-in iframe, which a capacitor:// page can't, and sign-in never
-// settles. PowrFit only uses email and password, so the app skips that helper
-// and keeps the session in IndexedDB.
+// settles. The app skips that helper and keeps the session in IndexedDB;
+// Google and Apple sign in through native sheets instead (social-sign-in.ts).
 function createAuth(): Auth {
   if (typeof window === "undefined" || !Capacitor.isNativePlatform()) return getAuth(app);
   try {

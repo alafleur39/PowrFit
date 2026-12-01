@@ -20,6 +20,8 @@ import {
   type DocumentReference,
 } from "firebase/firestore";
 
+import { reauthenticateWithSocial } from "@/lib/auth/social-sign-in";
+import type { SocialProvider } from "@/lib/auth/social";
 import { db } from "@/lib/firebase";
 
 /**
@@ -63,19 +65,30 @@ export async function deleteUserData(uid: string): Promise<void> {
   }
 }
 
+/** How the person proves it's them: their password, or Google/Apple again. */
+export type DeleteConfirmation = { password: string } | { provider: SocialProvider };
+
 /**
- * Confirms the password (Firebase only deletes a login after a recent
- * sign-in), deletes the user's data, then the login.
+ * Confirms it's them (Firebase only deletes a login after a recent
+ * sign-in), deletes the user's data, then the login. For Sign in with
+ * Apple it also revokes PowrFit's access, as the App Store requires.
  */
 export async function deleteAccount(
   user: User,
-  password: string,
+  confirmation: DeleteConfirmation,
   /** Runs after the data is gone, while the user is still signed in. */
   onDataDeleted: () => void
 ): Promise<void> {
-  if (!user.email) throw new Error("This account has no email address");
-  await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, password));
+  let revoke: (() => Promise<void>) | undefined;
+  if ("password" in confirmation) {
+    if (!user.email) throw new Error("This account has no email address");
+    await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, confirmation.password));
+  } else {
+    ({ revoke } = await reauthenticateWithSocial(user, confirmation.provider));
+  }
   await deleteUserData(user.uid);
   onDataDeleted();
+  // Best effort: a failed revoke mustn't leave a half-deleted account.
+  if (revoke) await revoke().catch((err) => console.error("Revoking Sign in with Apple failed", err));
   await deleteUser(user);
 }
