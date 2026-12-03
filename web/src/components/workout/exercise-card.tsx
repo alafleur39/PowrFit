@@ -6,18 +6,17 @@ import {
   EXERCISES,
   beatsBest,
   convertWeight,
-  isCardioSet,
   isDraftCardioSet,
-  roundWeight,
   type DraftExercise,
   type DraftSetPatch,
   type LoggedSet,
   type WeightUnit,
 } from "@/lib/strength";
+import { setSuggestions } from "@/lib/strength/suggestions";
 import { formatSetsLine } from "@/lib/workout/format";
 import { CardioSetRow } from "./cardio-set-row";
 import { ExerciseNote } from "./exercise-note";
-import { SetRow, type SetSuggestion } from "./set-row";
+import { SetRow } from "./set-row";
 
 const CARDIO_FIELDS = new Map(
   EXERCISES.flatMap((exercise) => (exercise.cardio ? [[exercise.id, exercise.cardio.fields] as const] : []))
@@ -42,25 +41,6 @@ function recordIndex(exercise: DraftExercise, bestKg: number | undefined): numbe
   const set = exercise.sets[index];
   if (isDraftCardioSet(set)) return -1;
   return beatsBest({ weight: set.weight ?? 0, unit: set.unit }, bestKg) ? index : -1;
-}
-
-/**
- * What ✓ fills in for each set: the set above it in this workout if it has
- * both numbers, else last session's set in the same place (or its last set),
- * converted to this set's unit.
- */
-function suggestions(exercise: DraftExercise, lastSets: readonly LoggedSet[] | undefined): (SetSuggestion | undefined)[] {
-  const previous = (lastSets ?? []).filter((set) => !isCardioSet(set));
-  return exercise.sets.map((set, index) => {
-    if (isDraftCardioSet(set)) return undefined;
-    const above = exercise.sets[index - 1];
-    if (above && !isDraftCardioSet(above) && above.weight !== null && above.reps !== null) {
-      return { weight: roundWeight(convertWeight(above.weight, above.unit, set.unit), set.unit), reps: above.reps };
-    }
-    const last = previous[index] ?? previous.at(-1);
-    if (!last || isCardioSet(last)) return undefined;
-    return { weight: roundWeight(convertWeight(last.weight, last.unit, set.unit), set.unit), reps: last.reps };
-  });
 }
 
 export function ExerciseCard({
@@ -88,7 +68,7 @@ export function ExerciseCard({
   onNoteChange: (note: string) => void;
 }) {
   const record = recordIndex(exercise, bestKg);
-  const suggested = suggestions(exercise, lastSets);
+  const suggested = setSuggestions(exercise, lastSets);
   const cardioFields = CARDIO_FIELDS.get(exercise.exerciseId);
   return (
     <section
@@ -98,6 +78,13 @@ export function ExerciseCard({
       <div className="flex items-start justify-between gap-3 px-1">
         <div className="min-w-0">
           <h2 className="break-words text-body font-bold text-foreground">{exercise.exerciseName}</h2>
+          {/* The target used to show only as the reps placeholder, which looked
+              filled in (1.1-A). */}
+          {exercise.targetReps && (
+            <p className="mt-0.5 text-footnote text-muted-foreground">
+              Target: <span className="tabular-nums">{exercise.sets.length} × {exercise.targetReps}</span>
+            </p>
+          )}
           {lastSets && lastSets.length > 0 && (
             <p className="mt-0.5 text-footnote text-muted-foreground">
               Last: <span className="tabular-nums">{formatSetsLine(lastSets, unit)}</span>

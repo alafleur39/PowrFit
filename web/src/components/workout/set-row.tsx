@@ -1,19 +1,22 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { AlertCircle, Check, Trash2, Trophy } from "lucide-react";
 
 import { useKeyboardInset } from "@/components/use-keyboard-inset";
 import { canCompleteSet, type DraftStrengthSet } from "@/lib/strength";
 import { haptic } from "@/lib/haptics";
+import type { SetSuggestion } from "@/lib/strength/suggestions";
 import { cn } from "@/lib/utils";
 import { parseRepsInput, parseWeightInput } from "@/lib/workout/format";
+import { valueToSend } from "@/lib/workout/number-input";
 
 /**
  * A number field that keeps what the user is typing ("62.", "62,5") while
  * only sending valid numbers to the draft. Invalid text is flagged, not
  * silently replaced. `format` turns a value back into text (cardio times
- * show as "20:00").
+ * show as "20:00"). An empty field is only sent when you leave it, and
+ * focusing selects the text (1.1-A).
  */
 export function NumberField({
   value,
@@ -60,12 +63,28 @@ export function NumberField({
         value={text}
         onChange={(event) => {
           setText(event.target.value);
-          const parsed = parse(event.target.value);
-          if (parsed !== undefined) onValue(parsed);
+          // Passing through empty while retyping keeps the last value (1.1-A).
+          const decision = valueToSend(event.target.value, parse, "typing", value);
+          if (decision.send) onValue(decision.value);
         }}
-        onFocus={onFocus}
+        onFocus={(event) => {
+          // Select the text so typing "12" replaces "10" in one go (1.1-A).
+          // iOS WKWebView ignores select() during a tap focus, so wait a frame.
+          const input = event.currentTarget;
+          requestAnimationFrame(() => {
+            if (document.activeElement === input) input.setSelectionRange(0, input.value.length);
+          });
+          onFocus?.();
+        }}
         onBlur={() => {
-          if (!invalid) setText(show(value));
+          // Leaving a field empty is a deliberate clear (1.1-A).
+          const decision = valueToSend(text, parse, "blur", value);
+          if (decision.send) {
+            setText("");
+            onValue(decision.value);
+          } else if (!invalid) {
+            setText(show(value));
+          }
           onBlur?.();
         }}
         className={cn(
@@ -80,8 +99,16 @@ export function NumberField({
   );
 }
 
-/** What tapping ✓ on an empty set fills in: the previous set, or last session's. */
-export type SetSuggestion = { weight: number; reps: number };
+// Moved to lib/strength/suggestions (1.1-A); re-exported so imports still work.
+export type { SetSuggestion };
+
+/** Why ✓ can't tick a set yet, shown under the row (1.1-A). */
+function missingMessage(weight: number | null, reps: number | null): string {
+  const noWeight = weight === null;
+  const noReps = reps === null || reps < 1;
+  if (noWeight && noReps) return "Add weight and reps first.";
+  return noWeight ? "Add a weight first. Use 0 for bodyweight." : "Add your reps first.";
+}
 
 const WEIGHT_STEP = { lb: 5, kg: 2.5 } as const;
 
@@ -160,7 +187,6 @@ function SetAccessory({
 export function SetRow({
   index,
   set,
-  targetReps,
   suggestion,
   record = false,
   onChange,
@@ -169,6 +195,7 @@ export function SetRow({
 }: {
   index: number;
   set: DraftStrengthSet;
+  /** No longer shown here: the card header shows the target (1.1-A). */
   targetReps?: string;
   suggestion?: SetSuggestion;
   /** This set is a new personal record (P4-03). */
@@ -179,7 +206,16 @@ export function SetRow({
 }) {
   const number = index + 1;
   const completable = canCompleteSet(set);
-  const fillable = !completable && suggestion !== undefined;
+  // What ✓ fills in: only empty fields, and only from what's known (1.1-A).
+  const filled = { weight: set.weight ?? suggestion?.weight ?? null, reps: set.reps ?? suggestion?.reps ?? null };
+  const fillable = !completable && canCompleteSet({ ...set, ...filled });
+  const blocked = !set.done && !completable && !fillable;
+  const rowRef = useRef<HTMLLIElement>(null);
+  // The message from a ✓ that couldn't tick, kept only while the set is
+  // unchanged, so it goes away once you type or the set is done (1.1-A).
+  const [notice, setNotice] = useState<{ message: string; weight: number | null; reps: number | null } | null>(null);
+  const noticeShown =
+    notice && !set.done && notice.weight === set.weight && notice.reps === set.reps ? notice.message : null;
   const [editing, setEditing] = useState<"weight" | "reps" | null>(null);
   const step = WEIGHT_STEP[set.unit];
   // What ✓ will do, for VoiceOver (a title isn't reliably read).
@@ -187,9 +223,9 @@ export function SetRow({
   const hint =
     set.done || completable
       ? undefined
-      : fillable && suggestion
-        ? `Fills in ${suggestion.weight} ${set.unit} × ${suggestion.reps} reps`
-        : "Enter weight and reps first";
+      : fillable
+        ? `Fills in ${filled.weight} ${set.unit} × ${filled.reps} reps`
+        : missingMessage(filled.weight, filled.reps);
 
   const stepWeight = (direction: -1 | 1) => {
     const base = set.weight ?? suggestion?.weight ?? 0;
@@ -200,15 +236,37 @@ export function SetRow({
     onChange({ reps: Math.max(0, base + direction) });
   };
   const toggle = () => {
-    if (!set.done && fillable && suggestion) {
-      onChange({ weight: set.weight ?? suggestion.weight, reps: set.reps ?? suggestion.reps });
+    if (set.done || completable) {
+      if (!set.done) haptic("success");
+      onToggle();
+      return;
     }
-    if (!set.done) haptic("success");
-    onToggle();
+    // Fill only the empty fields the suggestion knows. The draft's update
+    // reads a ref, so onChange then onToggle in a row is safe.
+    const patch: { weight?: number; reps?: number } = {};
+    if (set.weight === null && suggestion?.weight !== undefined) patch.weight = suggestion.weight;
+    if (set.reps === null && suggestion?.reps !== undefined) patch.reps = suggestion.reps;
+    if (Object.keys(patch).length > 0) onChange(patch);
+    if (fillable) {
+      haptic("success");
+      onToggle();
+      return;
+    }
+    // Never a silent, disabled button (1.1-A): iOS swallowed the tap and
+    // testers thought ✓ was broken. Buzz, point at the empty field and say why.
+    haptic("warning");
+    const inputs = Array.from(rowRef.current?.querySelectorAll("input") ?? []);
+    (inputs.find((input) => input.value === "") ?? inputs.at(-1))?.focus();
+    setNotice({
+      message: missingMessage(filled.weight, filled.reps),
+      weight: patch.weight ?? set.weight,
+      reps: patch.reps ?? set.reps,
+    });
   };
 
   return (
     <li
+      ref={rowRef}
       className={cn(
         "type-cap grid grid-cols-[2rem_1fr_1fr_3rem] items-center gap-2 rounded-tile px-1 py-1",
         set.done && "bg-accent-muted"
@@ -230,7 +288,7 @@ export function SetRow({
         parse={parseWeightInput}
         onValue={(weight) => onChange({ weight })}
         label={`Set ${number} weight in ${set.unit}`}
-        placeholder={suggestion ? String(suggestion.weight) : "–"}
+        placeholder={suggestion?.weight !== undefined ? String(suggestion.weight) : "–"}
         inputMode="decimal"
         onFocus={() => setEditing("weight")}
         onBlur={() => setEditing((current) => (current === "weight" ? null : current))}
@@ -240,7 +298,7 @@ export function SetRow({
         parse={parseRepsInput}
         onValue={(reps) => onChange({ reps })}
         label={`Set ${number} reps`}
-        placeholder={suggestion ? String(suggestion.reps) : targetReps ?? "reps"}
+        placeholder={suggestion?.reps !== undefined ? String(suggestion.reps) : "reps"}
         inputMode="numeric"
         onFocus={() => setEditing("reps")}
         onBlur={() => setEditing((current) => (current === "reps" ? null : current))}
@@ -251,10 +309,9 @@ export function SetRow({
         aria-pressed={set.done}
         aria-label={`Set ${number} ${set.done ? "done" : "not done"}`}
         aria-describedby={hint ? hintId : undefined}
-        title={completable || set.done || fillable ? undefined : "Enter weight and reps first"}
-        disabled={!set.done && !completable && !fillable}
+        aria-disabled={blocked || undefined}
         className={cn(
-          "flex size-12 items-center justify-center rounded-tile border-2 transition-colors disabled:opacity-40",
+          "flex size-12 items-center justify-center rounded-tile border-2 transition-colors aria-disabled:opacity-40",
           set.done ? "border-accent bg-accent-muted text-accent" : "border-border bg-transparent hover:border-muted-foreground"
         )}
       >
@@ -264,6 +321,11 @@ export function SetRow({
         <span id={hintId} className="sr-only">
           {hint}
         </span>
+      )}
+      {noticeShown && (
+        <p role="status" className="col-span-4 px-1 text-footnote text-foreground">
+          {noticeShown}
+        </p>
       )}
       {editing && (
         <SetAccessory
