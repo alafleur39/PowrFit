@@ -281,6 +281,13 @@ function assertCardioPatch(patch: DraftSetPatch): void {
  * Changes a set's weight or reps, or a cardio set's time and stats. A done
  * set that stops being completable (for example its reps are cleared) is
  * unmarked.
+ *
+ * Edits flow down (1.1-A): changing a strength set's weight or reps from v to
+ * w also changes later sets that aren't done and still hold v. Add set copies
+ * the previous set's numbers, so before this those copies stayed behind while
+ * empty sets (whose placeholders follow the set above) moved, which looked
+ * random to testers. Done sets never change, and empty fields already follow
+ * through placeholders. Cardio patches don't flow down.
  */
 export function updateSet(
   draft: WorkoutDraft,
@@ -295,12 +302,30 @@ export function updateSet(
 
   return updateExercise(draft, key, now, (exercise) => {
     assertSetIndex(exercise, index);
+    const edited = exercise.sets[index];
+    // The fields that flow down, with the value they're leaving behind.
+    const flows: { field: "weight" | "reps"; from: number; to: number | null }[] = [];
+    if (!isDraftCardioSet(edited)) {
+      for (const field of ["weight", "reps"] as const) {
+        if (!(field in patch)) continue;
+        const from = edited[field];
+        const to = (patch as Partial<Pick<DraftStrengthSet, "weight" | "reps">>)[field] ?? null;
+        if (from !== null && from !== to) flows.push({ field, from, to });
+      }
+    }
     return {
       ...exercise,
       sets: exercise.sets.map((set, i) => {
-        if (i !== index) return set;
-        const next = { ...set, ...patch } as DraftSet;
-        return { ...next, done: next.done && canCompleteSet(next) };
+        if (i === index) {
+          const next = { ...set, ...patch } as DraftSet;
+          return { ...next, done: next.done && canCompleteSet(next) };
+        }
+        if (i < index || set.done || isDraftCardioSet(set)) return set;
+        let next = set;
+        for (const { field, from, to } of flows) {
+          if (next[field] === from) next = { ...next, [field]: to };
+        }
+        return next;
       }),
     };
   });
