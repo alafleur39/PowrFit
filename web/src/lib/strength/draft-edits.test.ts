@@ -203,3 +203,44 @@ describe("updateSet edits flow down", () => {
     expect(numbers(back)).toEqual([[135, 12, true]]);
   });
 });
+
+// 1.1-D on top of 1.1-A: the assist flows down like weight, and edits only
+// flow between sets with the same load.
+describe("updateSet flows the assist down", () => {
+  function assistedDraft(sets: { assistWeight: number | null; reps: number | null; load?: "assisted" | "bodyweight" }[]) {
+    const draft = draftWith(sets.map(() => ({ weight: null, reps: null })));
+    return {
+      ...draft,
+      exercises: draft.exercises.map((exercise) => ({
+        ...exercise,
+        sets: sets.map((set) => ({
+          weight: set.load === "bodyweight" ? null : 0,
+          reps: set.reps,
+          unit: "lb" as const,
+          done: false,
+          load: set.load ?? ("assisted" as const),
+          ...(set.load === "bodyweight" ? {} : { assistWeight: set.assistWeight }),
+        })),
+      })),
+    };
+  }
+
+  it("changes later assisted sets that still hold the old assist", () => {
+    const draft = assistedDraft([
+      { assistWeight: 40, reps: 8 },
+      { assistWeight: 40, reps: 8 },
+      { assistWeight: 50, reps: 8 },
+    ]);
+    const edited = updateSet(draft, "e0", 0, { assistWeight: 30 }, T1);
+    expect(edited.exercises[0].sets.map((set) => ("assistWeight" in set ? set.assistWeight : undefined))).toEqual([30, 30, 50]);
+  });
+
+  it("doesn't flow reps into a set with a different load", () => {
+    const draft = assistedDraft([
+      { assistWeight: 40, reps: 8 },
+      { assistWeight: null, reps: 8, load: "bodyweight" },
+    ]);
+    const edited = updateSet(draft, "e0", 0, { reps: 10 }, T1);
+    expect(edited.exercises[0].sets.map((set) => ("reps" in set ? set.reps : undefined))).toEqual([10, 8]);
+  });
+});

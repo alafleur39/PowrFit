@@ -90,3 +90,29 @@ describe("setSuggestions", () => {
     expect(setSuggestions(cardio, undefined)).toEqual([undefined]);
   });
 });
+
+// 1.1-A on top of 1.1-D: suggestions only come from sets with the same load,
+// and the target still fills reps when nothing else does.
+describe("setSuggestions with bodyweight and assisted sets", () => {
+  const bodyweight = { weight: null, reps: null, unit: "lb" as const, done: false, load: "bodyweight" as const };
+  const assisted = { ...bodyweight, load: "assisted" as const, assistWeight: null };
+
+  it("ignores last session's weighted sets for a bodyweight set, then falls back to the target", () => {
+    const last: LoggedSet[] = [{ weight: 135, reps: 5, unit: "lb", done: true }];
+    expect(setSuggestions(exercise([bodyweight], "8–12"), last)).toEqual([{ reps: 8 }]);
+  });
+
+  it("suggests the added weight (0 when empty) from a bodyweight set above", () => {
+    const above = { ...bodyweight, reps: 10 };
+    expect(setSuggestions(exercise([above, bodyweight]), undefined)[1]).toEqual({ weight: 0, reps: 10 });
+  });
+
+  it("suggests the assist, not the weight, for an assisted set", () => {
+    const last: LoggedSet[] = [{ weight: 0, reps: 8, unit: "lb", done: true, load: "assisted", assistWeight: 40 }];
+    expect(setSuggestions(exercise([assisted]), last)).toEqual([{ weight: 40, reps: 8 }]);
+  });
+
+  it("gives nothing from a time target", () => {
+    expect(setSuggestions(exercise([bodyweight], "30 s"), undefined)).toEqual([undefined]);
+  });
+});

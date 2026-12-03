@@ -1,6 +1,5 @@
 // Flexible tracking against the catalog's real tracking tags (1.1-D on top of
-// 1.1-C). Until 1.1-C's tags are on this branch these are skipped; once it
-// has merged they run, and the guard can go.
+// 1.1-C, which are both on release/1.1 now).
 
 import { describe, expect, it } from "vitest";
 
@@ -16,14 +15,13 @@ import {
 } from "@/lib/strength";
 
 const T0 = "2026-12-01T17:00:00.000Z";
-const tagged = EXERCISES.some((exercise) => exercise.id === "side-plank" && exercise.tracking === "time");
 
 function firstSet(exerciseId: string) {
   const draft = addExercise(createDraft({ id: "w1", now: T0, unit: "lb" }), exerciseId, T0);
   return { exercise: draft.exercises[0], set: draft.exercises[0].sets[0] };
 }
 
-describe.skipIf(!tagged)("catalog tracking tags (1.1-C)", () => {
+describe("catalog tracking tags (1.1-C)", () => {
   it("starts a side plank with a timed set", () => {
     const { exercise, set } = firstSet("side-plank");
     expect(exerciseTracking(exercise)).toBe("time");

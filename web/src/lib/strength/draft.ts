@@ -5,10 +5,12 @@
 // tests stay deterministic. finishDraft turns a draft into the WorkoutLog that
 // gets saved; only sets marked done survive it (Phase 2 plan, section B).
 // Cardio exercises (2026-11-02) get cardio sets: a time plus optional stats,
-// and no rest timer.
+// and no rest timer. Other exercises (1.1-D) are tracked by weight × reps,
+// bodyweight (+ added weight), reps only, assisted or a held time.
 
 import { EXERCISES } from "./exercises";
 import { workoutTotals } from "./totals";
+import { trackingOf, type SetLoad, type TrackingType } from "./tracking";
 import {
   WORKOUT_LOG_SCHEMA_VERSION,
   type CardioSet,
@@ -27,6 +29,10 @@ export type DraftStrengthSet = {
   weight: number | null;
   unit: WeightUnit;
   done: boolean;
+  /** Bodyweight or assisted (1.1-D); missing means an external load. */
+  load?: SetLoad;
+  /** The assist in `unit`, typed so far; only with load "assisted". */
+  assistWeight?: number | null;
 };
 
 /** A cardio set as typed so far; only the time is needed to finish it. */
@@ -49,7 +55,7 @@ export function isDraftCardioSet(set: DraftSet): set is DraftCardioSet {
 
 /** What updateSet can change. */
 export type DraftSetPatch =
-  | Partial<Pick<DraftStrengthSet, "weight" | "reps">>
+  | Partial<Pick<DraftStrengthSet, "weight" | "reps" | "assistWeight">>
   | Partial<Omit<DraftCardioSet, "done" | "distanceUnit">>;
 
 const CARDIO_STATS = ["distance", "level", "floors", "inclinePct", "calories"] as const;
@@ -65,6 +71,11 @@ export type DraftExercise = {
   restSec?: number;
   /** Free text for this exercise (P5-02, D27); saved with the workout. */
   note?: string;
+  /**
+   * How this exercise is tracked in this workout (1.1-D), after "Track by".
+   * Missing means the catalog's tracking (drafts made before 1.1 included).
+   */
+  tracking?: TrackingType;
   sets: DraftSet[];
 };
 
@@ -113,8 +124,39 @@ export function isCardioExercise(exerciseId: string): boolean {
 /** Distances follow the weight unit: miles with lb, kilometres with kg. */
 export const distanceUnitFor = (unit: WeightUnit): DistanceUnit => (unit === "lb" ? "mi" : "km");
 
-function emptySet(exerciseId: string, unit: WeightUnit): DraftSet {
-  if (isCardioExercise(exerciseId)) {
+/** The catalog's tracking for an exercise; "weight" when it isn't tagged. */
+function catalogTracking(exerciseId: string): TrackingType {
+  return trackingOf(EXERCISES_BY_ID.get(exerciseId));
+}
+
+/**
+ * How an exercise's sets are logged in this workout (1.1-D). Cardio machines
+ * are always "time": their sets are cardio sets and they can't be switched.
+ *
+ * Without an explicit `tracking`, the sets already in the draft decide, and
+ * the catalog only fills in what they can't say (bodyweight vs reps only, or
+ * no sets yet). A draft saved on the device before 1.1, or before the catalog
+ * re-tagged an exercise, holds plain weight × reps sets: going by today's
+ * catalog would label a plank's weight sets "Time" and save them with
+ * tracking "time" (1.1-D review).
+ */
+export function exerciseTracking(
+  exercise: Pick<DraftExercise, "exerciseId" | "tracking" | "sets">
+): TrackingType {
+  if (isCardioExercise(exercise.exerciseId)) return "time";
+  if (exercise.tracking) return exercise.tracking;
+  const catalog = catalogTracking(exercise.exerciseId);
+  const first = exercise.sets[0];
+  if (!first) return catalog;
+  if (isDraftCardioSet(first)) return "time";
+  if (first.load === "assisted") return "assisted";
+  if (first.load === "bodyweight") return catalog === "reps" ? "reps" : "bodyweight";
+  return "weight";
+}
+
+function emptySet(exerciseId: string, unit: WeightUnit, tracking: TrackingType): DraftSet {
+  // Holds reuse the cardio set shape (1.1-D) so 1.0 reads them as a time.
+  if (isCardioExercise(exerciseId) || tracking === "time") {
     return {
       durationSec: null,
       distance: null,
@@ -125,6 +167,13 @@ function emptySet(exerciseId: string, unit: WeightUnit): DraftSet {
       calories: null,
       done: false,
     };
+  }
+  // "reps" tracking saves like bodyweight with no added weight (shared contract).
+  if (tracking === "bodyweight" || tracking === "reps") {
+    return { reps: null, weight: null, unit, done: false, load: "bodyweight" };
+  }
+  if (tracking === "assisted") {
+    return { reps: null, weight: null, unit, done: false, load: "assisted", assistWeight: null };
   }
   return { reps: null, weight: null, unit, done: false };
 }
@@ -142,7 +191,9 @@ export function createDraft(options: {
     exerciseName: exerciseName(item.exerciseId),
     targetReps: item.targetReps,
     ...(item.restSec !== undefined && { restSec: item.restSec }),
-    sets: Array.from({ length: item.targetSets }, () => emptySet(item.exerciseId, unit)),
+    sets: Array.from({ length: item.targetSets }, () =>
+      emptySet(item.exerciseId, unit, catalogTracking(item.exerciseId))
+    ),
   }));
 
   return {
@@ -205,7 +256,7 @@ export function addExercise(draft: WorkoutDraft, exerciseId: string, now: string
     key: `e${draft.nextKey}`,
     exerciseId,
     exerciseName: exerciseName(exerciseId),
-    sets: [emptySet(exerciseId, draft.unit)],
+    sets: [emptySet(exerciseId, draft.unit, catalogTracking(exerciseId))],
   };
   return {
     ...draft,
@@ -232,7 +283,7 @@ export function addSet(draft: WorkoutDraft, key: string, now: string): WorkoutDr
     const previous = exercise.sets.at(-1);
     const next: DraftSet = previous
       ? { ...previous, done: false }
-      : emptySet(exercise.exerciseId, draft.unit);
+      : emptySet(exercise.exerciseId, draft.unit, exerciseTracking(exercise));
     return { ...exercise, sets: [...exercise.sets, next] };
   });
 }
@@ -249,9 +300,33 @@ export function removeSet(
   });
 }
 
-function assertWeight(weight: number | null): void {
+/**
+ * Changes how an exercise is tracked in this workout (1.1-D): its sets become
+ * the same number of empty sets of the new kind. Refused (draft returned
+ * unchanged) once one of its sets is done, so ticked work is never thrown
+ * away, and for cardio machines, which are always timed.
+ */
+export function setExerciseTracking(
+  draft: WorkoutDraft,
+  key: string,
+  tracking: TrackingType,
+  now: string
+): WorkoutDraft {
+  const exercise = draft.exercises.find((item) => item.key === key);
+  if (!exercise) throw new RangeError(`Unknown exercise key: ${key}`);
+  if (isCardioExercise(exercise.exerciseId)) return draft;
+  if (exercise.sets.some((set) => set.done)) return draft;
+  if (exerciseTracking(exercise) === tracking) return draft;
+  return updateExercise(draft, key, now, (current) => ({
+    ...current,
+    tracking,
+    sets: current.sets.map(() => emptySet(current.exerciseId, draft.unit, tracking)),
+  }));
+}
+
+function assertWeight(weight: number | null, name = "weight"): void {
   if (weight !== null && (!Number.isFinite(weight) || weight < 0)) {
-    throw new RangeError(`Invalid weight: ${weight}`);
+    throw new RangeError(`Invalid ${name}: ${weight}`);
   }
 }
 
@@ -263,16 +338,22 @@ function assertReps(reps: number | null): void {
 
 /**
  * A set can be marked done once it has a weight (0 is fine) and at least 1
- * rep; a cardio set once it has a time.
+ * rep; a cardio set or hold once it has a time. Bodyweight sets need only
+ * reps (an empty added weight saves as 0) and assisted sets need reps and an
+ * assist (1.1-D).
  */
 export function canCompleteSet(set: DraftSet): boolean {
   if (isDraftCardioSet(set)) return set.durationSec !== null && set.durationSec >= 1;
-  return set.weight !== null && set.reps !== null && set.reps >= 1;
+  const hasReps = set.reps !== null && set.reps >= 1;
+  if (set.load === "bodyweight") return hasReps;
+  if (set.load === "assisted") return hasReps && set.assistWeight != null;
+  return set.weight !== null && hasReps;
 }
 
 function assertCardioPatch(patch: DraftSetPatch): void {
   for (const [key, value] of Object.entries(patch)) {
-    if (key === "weight" || key === "reps" || value === null || value === undefined) continue;
+    if (key === "weight" || key === "reps" || key === "assistWeight") continue;
+    if (value === null || value === undefined) continue;
     const whole = key === "durationSec" || key === "floors" || key === "calories";
     if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || (whole && !Number.isInteger(value))) {
       throw new RangeError(`Invalid ${key}: ${value}`);
@@ -293,6 +374,8 @@ function assertCardioPatch(patch: DraftSetPatch): void {
  * through placeholders. Cardio patches don't flow down. Clearing a field
  * doesn't flow down (that would silently wipe numbers the user can see), and
  * weight only flows to sets in the same unit, since 100 lb isn't 100 kg.
+ * The assist flows down like weight, and only between sets with the same
+ * load, so an added weight never becomes an external one (1.1-D).
  */
 export function updateSet(
   draft: WorkoutDraft,
@@ -303,19 +386,21 @@ export function updateSet(
 ): WorkoutDraft {
   if ("weight" in patch) assertWeight(patch.weight ?? null);
   if ("reps" in patch) assertReps(patch.reps ?? null);
+  if ("assistWeight" in patch) assertWeight(patch.assistWeight ?? null, "assistWeight");
   assertCardioPatch(patch);
 
   return updateExercise(draft, key, now, (exercise) => {
     assertSetIndex(exercise, index);
     const edited = exercise.sets[index];
     // The fields that flow down, with the value they're leaving behind.
-    const flows: { field: "weight" | "reps"; from: number; to: number }[] = [];
+    const flows: { field: "weight" | "reps" | "assistWeight"; from: number; to: number }[] = [];
     const unit = isDraftCardioSet(edited) ? undefined : edited.unit;
+    const load = isDraftCardioSet(edited) ? undefined : edited.load;
     if (!isDraftCardioSet(edited)) {
-      for (const field of ["weight", "reps"] as const) {
+      for (const field of ["weight", "reps", "assistWeight"] as const) {
         if (!(field in patch)) continue;
-        const from = edited[field];
-        const to = (patch as Partial<Pick<DraftStrengthSet, "weight" | "reps">>)[field] ?? null;
+        const from = edited[field] ?? null;
+        const to = (patch as Partial<Pick<DraftStrengthSet, "weight" | "reps" | "assistWeight">>)[field] ?? null;
         if (from !== null && to !== null && from !== to) flows.push({ field, from, to });
       }
     }
@@ -326,10 +411,10 @@ export function updateSet(
           const next = { ...set, ...patch } as DraftSet;
           return { ...next, done: next.done && canCompleteSet(next) };
         }
-        if (i < index || set.done || isDraftCardioSet(set)) return set;
+        if (i < index || set.done || isDraftCardioSet(set) || set.load !== load) return set;
         let next = set;
         for (const { field, from, to } of flows) {
-          if (field === "weight" && set.unit !== unit) continue;
+          if (field !== "reps" && set.unit !== unit) continue;
           if (next[field] === from) next = { ...next, [field]: to };
         }
         return next;
@@ -343,7 +428,9 @@ const addSeconds = (iso: string, seconds: number) =>
 
 /**
  * Toggles done. Marking an incomplete set done returns the draft unchanged.
- * Marking a set done starts the rest timer with the exercise's rest time.
+ * Marking a set done starts the rest timer with the exercise's rest time,
+ * except on cardio machines. Holds and stretches rest like any set (1.1-D),
+ * so this checks the exercise, not the set's shape.
  */
 export function toggleSetDone(
   draft: WorkoutDraft,
@@ -361,7 +448,7 @@ export function toggleSetDone(
     ...current,
     sets: current.sets.map((item, i) => (i === index ? { ...item, done: !item.done } : item)),
   }));
-  if (set.done || isDraftCardioSet(set)) return next;
+  if (set.done || isCardioExercise(exercise.exerciseId)) return next;
   const durationSec = exercise.restSec ?? DEFAULT_REST_SEC;
   if (durationSec === 0) return next;
   return { ...next, rest: { endsAt: addSeconds(now, durationSec), durationSec } };
@@ -394,11 +481,22 @@ export function setDraftUnit(draft: WorkoutDraft, unit: WeightUnit, now: string)
   return { ...draft, unit, updatedAt: now };
 }
 
-/** A finished draft set as it's saved: empty cardio stats are left out. */
-function toLoggedSet(set: DraftSet): LoggedSet {
+/**
+ * A finished draft set as it's saved: empty cardio stats are left out.
+ * Bodyweight sets save their added weight (0 when empty); assisted sets save
+ * weight 0 and the assist apart, so 1.0 never counts the assist as load; a
+ * hold is only {durationSec, done} (1.1-D, shared contract).
+ */
+function toLoggedSet(set: DraftSet, hold: boolean): LoggedSet {
   if (!isDraftCardioSet(set)) {
-    return { reps: set.reps as number, weight: set.weight as number, unit: set.unit, done: true };
+    const base = { reps: set.reps as number, unit: set.unit, done: true };
+    if (set.load === "bodyweight") return { ...base, weight: set.weight ?? 0, load: "bodyweight" };
+    if (set.load === "assisted") {
+      return { ...base, weight: 0, load: "assisted", assistWeight: set.assistWeight as number };
+    }
+    return { ...base, weight: set.weight as number };
   }
+  if (hold) return { durationSec: set.durationSec as number, done: true };
   const logged: CardioSet = { durationSec: set.durationSec as number, done: true };
   for (const stat of CARDIO_STATS) {
     const value = set[stat];
@@ -410,14 +508,22 @@ function toLoggedSet(set: DraftSet): LoggedSet {
 
 function doneLoggedExercises(draft: WorkoutDraft): LoggedExercise[] {
   return draft.exercises
-    .map((exercise) => ({
-      exerciseId: exercise.exerciseId,
-      exerciseName: exercise.exerciseName,
-      ...(exercise.note?.trim() && { note: exercise.note.trim() }),
-      sets: exercise.sets
-        .filter((set) => set.done && canCompleteSet(set))
-        .map(toLoggedSet),
-    }))
+    .map((exercise): LoggedExercise => {
+      const cardio = isCardioExercise(exercise.exerciseId);
+      const tracking = exerciseTracking(exercise);
+      // Saved whenever it isn't plain weight × reps (1.1-D), so totals can
+      // tell a plank from a treadmill. Cardio machines never save it.
+      const saveTracking = !cardio && tracking !== "weight";
+      return {
+        exerciseId: exercise.exerciseId,
+        exerciseName: exercise.exerciseName,
+        ...(exercise.note?.trim() && { note: exercise.note.trim() }),
+        ...(saveTracking && { tracking }),
+        sets: exercise.sets
+          .filter((set) => set.done && canCompleteSet(set))
+          .map((set) => toLoggedSet(set, !cardio && tracking === "time")),
+      };
+    })
     .filter((exercise) => exercise.sets.length > 0);
 }
 
