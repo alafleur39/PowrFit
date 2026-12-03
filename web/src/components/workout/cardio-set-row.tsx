@@ -4,7 +4,13 @@ import { Check, X } from "lucide-react";
 
 import { canCompleteSet, type CardioField, type DistanceUnit, type DraftCardioSet } from "@/lib/strength";
 import { cn } from "@/lib/utils";
-import { formatCardioTime, parseDecimalInput, parseDurationInput, parseRepsInput } from "@/lib/workout/format";
+import {
+  formatCardioTime,
+  parseDecimalInput,
+  parseDurationInput,
+  parseHoldInput,
+  parseRepsInput,
+} from "@/lib/workout/format";
 import { NumberField } from "./set-row";
 
 // Cardio sets (2026-11-02): a time, plus the stats the machine shows. Shared
@@ -27,24 +33,31 @@ const FIELDS: Record<CardioField, FieldInfo> = {
 
 export type CardioValues = Partial<Record<CardioField | "durationSec", number | null>>;
 
-/** The time field: minutes ("20"), or "20:30", or "1:05:00". */
+/**
+ * The time field: minutes ("20"), or "20:30", or "1:05:00". Holds (1.1-D)
+ * pass parseHoldInput and "sec", so "45" is 45 seconds.
+ */
 export function CardioTimeField({
   value,
   onValue,
   label,
+  parse = parseDurationInput,
+  placeholder = "min",
 }: {
   value: number | null;
   onValue: (value: number | null) => void;
   label: string;
+  parse?: (text: string) => number | null | undefined;
+  placeholder?: string;
 }) {
   return (
     <NumberField
       value={value}
-      parse={parseDurationInput}
+      parse={parse}
       format={formatCardioTime}
       onValue={onValue}
       label={label}
-      placeholder="min"
+      placeholder={placeholder}
       inputMode="text"
     />
   );
@@ -98,6 +111,7 @@ export function CardioSetRow({
   onChange,
   onToggle,
   onRemove,
+  hold = false,
 }: {
   index: number;
   set: DraftCardioSet;
@@ -106,6 +120,8 @@ export function CardioSetRow({
   onChange: (patch: CardioValues) => void;
   onToggle: () => void;
   onRemove: () => void;
+  /** A hold (1.1-D): its time is typed in seconds. */
+  hold?: boolean;
 }) {
   const number = index + 1;
   const completable = canCompleteSet(set);
@@ -120,7 +136,8 @@ export function CardioSetRow({
         <CardioTimeField
           value={set.durationSec}
           onValue={(durationSec) => onChange({ durationSec })}
-          label={`${prefix} time`}
+          label={hold ? `${prefix} time in seconds` : `${prefix} time`}
+          {...(hold && { parse: parseHoldInput, placeholder: "sec" })}
         />
         <button
           type="button"

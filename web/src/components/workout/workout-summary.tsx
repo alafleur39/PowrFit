@@ -15,7 +15,7 @@ import { SyncBadge } from "./sync-badge";
 import { useRecords } from "./use-records";
 import { useWorkout } from "./use-workout-logs";
 import { WorkoutEditor } from "./workout-editor";
-import { workoutTotals, type PersonalRecord, type WeightUnit } from "@/lib/strength";
+import { isCardioSet, workoutTotals, type PersonalRecord, type WeightUnit } from "@/lib/strength";
 import { formatCardioMinutes, formatDate, formatDuration, formatSetsLine, formatWeight } from "@/lib/workout/format";
 
 // Workout summary (design spec §6.6). Totals are recomputed with
@@ -165,7 +165,11 @@ export function WorkoutSummary({ logId, top, celebrate = false }: { logId: strin
               record={logRecords.find((record) => record.exerciseId === exercise.exerciseId)}
               unit={unit}
             />
-            <p className="text-caption text-muted-foreground">{unit} × reps</p>
+            {/* Only weight × reps sets need the key; bodyweight, assisted and
+                timed sets say what they are (1.1-D). */}
+            {exercise.sets.some((set) => !isCardioSet(set) && set.load === undefined) && (
+              <p className="text-caption text-muted-foreground">{unit} × reps</p>
+            )}
             <ol className="mt-2 flex flex-col gap-1 text-footnote">
               {exercise.sets.map((set, setIndex) => (
                 <li key={setIndex} className="flex gap-3">
