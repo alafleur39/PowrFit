@@ -43,6 +43,7 @@ describe("createDraft", () => {
       startedAt: T0,
       updatedAt: T0,
       unit: "lb",
+      clockStartedAt: null,
       exercises: [],
       nextKey: 0,
     });

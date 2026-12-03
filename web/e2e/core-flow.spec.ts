@@ -83,6 +83,15 @@ test("a workout with no ticked sets can't be finished", async ({ page }) => {
   const dialog = page.getByRole("dialog", { name: "Nothing to save yet" });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Finish and save" })).toHaveCount(0);
+  // 1.1-B: the same sheet offers Discard, so stopping isn't a dead end.
+  await expect(dialog.getByRole("button", { name: "Discard workout" })).toBeVisible();
   await dialog.getByRole("button", { name: "Keep logging" }).click();
   await expect(page).toHaveURL(/\/log$/);
+
+  await page.getByRole("button", { name: "Finish", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Nothing to save yet" })
+    .getByRole("button", { name: "Discard workout" })
+    .click();
+  await expect(page.getByRole("heading", { name: "Start a workout" })).toBeVisible();
 });

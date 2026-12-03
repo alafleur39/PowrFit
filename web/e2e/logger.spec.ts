@@ -50,3 +50,49 @@ test("on a first-time preset, ✓ fills reps from the target", async ({ page }) 
   await expect(bench.getByRole("button", { name: "Set 1 done" })).toBeVisible();
   await expect(bench.getByLabel("Set 1 reps")).toHaveValue("6");
 });
+
+// 1.1-B: the clock waits for the user, and Discard sits next to Finish.
+test("the workout clock waits for the first set, and Discard is at the top", async ({ page }) => {
+  await signUp(page, testEmail("logger-clock"));
+  await page.getByRole("button", { name: "Start Push day" }).click();
+
+  const header = page
+    .locator("header")
+    .filter({ has: page.getByRole("heading", { name: "Push day" }) });
+  await expect(header.getByText("Not started")).toBeVisible();
+  await expect(header.getByRole("button", { name: "Start timer" })).toBeVisible();
+
+  // Discard is on screen without scrolling.
+  const discard = page.getByRole("button", { name: "Discard workout" });
+  await expect(discard).toBeInViewport();
+  await expect(discard).toHaveText("Discard");
+
+  // A first-time user gets the hint; Got it hides it.
+  await expect(page.getByRole("heading", { name: "How logging works" })).toBeVisible();
+  await page.getByRole("button", { name: "Got it" }).click();
+  await expect(page.getByRole("heading", { name: "How logging works" })).toHaveCount(0);
+
+  await logSet(page, "Barbell bench press", 0, "135", "5");
+  await expect(header.getByText("Not started")).toHaveCount(0);
+  await expect(header.getByRole("button", { name: "Start timer" })).toHaveCount(0);
+  await expect(header.getByText(/^\d+:\d\d$/)).toBeVisible();
+
+  // Unticking doesn't stop or reset the clock.
+  const bench = page.getByRole("region", { name: "Barbell bench press" });
+  await bench.getByRole("button", { name: "Set 1 done" }).click();
+  await expect(header.getByText(/^\d+:\d\d$/)).toBeVisible();
+  await expect(header.getByText("Not started")).toHaveCount(0);
+});
+
+// 1.1-B: Start timer starts the clock before any set is ticked.
+test("Start timer starts the workout clock", async ({ page }) => {
+  await signUp(page, testEmail("logger-start"));
+  await page.getByRole("button", { name: "Start Push day" }).click();
+
+  const header = page
+    .locator("header")
+    .filter({ has: page.getByRole("heading", { name: "Push day" }) });
+  await header.getByRole("button", { name: "Start timer" }).click();
+  await expect(header.getByText("Not started")).toHaveCount(0);
+  await expect(header.getByText(/^\d+:\d\d$/)).toBeVisible();
+});

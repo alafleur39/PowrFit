@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, Dumbbell, Plus } from "lucide-react";
+import { AlertTriangle, Dumbbell, Plus, Timer } from "lucide-react";
 
 import { EmptyState } from "@/components/ui/empty-state";
 import { ScreenHeader } from "@/components/ui/screen-header";
@@ -11,6 +11,7 @@ import { useActiveWorkout } from "@/components/workout/active-workout-provider";
 import { Sheet } from "@/components/ui/sheet";
 import { ExerciseCard } from "@/components/workout/exercise-card";
 import { ExercisePicker } from "@/components/workout/exercise-picker";
+import { LoggerHint } from "@/components/workout/logger-hint";
 import { RestTimer } from "@/components/workout/rest-timer";
 import { useNow } from "@/components/workout/use-now";
 import { useRoutines } from "@/components/workout/use-routines";
@@ -34,7 +35,8 @@ import {
   type WorkoutDraft,
   type WorkoutLog,
 } from "@/lib/strength";
-import { formatCardioSuffix, formatElapsed, formatWeight, plural } from "@/lib/workout/format";
+import { formatCardioSuffix, formatWeight, plural } from "@/lib/workout/format";
+import { clockLabel, clockStart } from "@/lib/workout/workout-clock";
 
 // The live workout logger (design spec §6.5, Phase 2 P2-08 to P2-10).
 export default function LogPage() {
@@ -173,7 +175,7 @@ function Logger({
   draft: WorkoutDraft;
   onFinished: (id: string) => void;
 }) {
-  const { update, discard, finish, unit } = useActiveWorkout();
+  const { update, startClock, discard, finish, unit } = useActiveWorkout();
   const now = useNow();
   const { lastSets, bestKg } = useHistoryHints(draft);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -182,6 +184,7 @@ function Logger({
 
   const totals = draftTotals(draft, unit);
   const counts = draftSetCounts(draft);
+  const clockRunning = clockStart(draft) !== null;
 
   const confirmFinish = () => {
     const id = finish();
@@ -193,25 +196,64 @@ function Logger({
   return (
     <div className={draft.rest ? "pb-36" : "pb-10"}>
       {draft.rest && <RestTimer rest={draft.rest} />}
-      <header className="type-cap sticky top-[env(safe-area-inset-top)] z-10 flex items-center justify-between gap-3 border-b border-border bg-background px-4 py-3 sm:px-6 md:top-0">
-        <div className="min-w-0">
-          <h1 className="truncate text-title3 font-bold">{draft.routineName ?? "Workout"}</h1>
+      {/*
+        Discard and Finish sit together at the top, by the clock (1.1-B):
+        testers couldn't find Discard at the bottom. The status line gets its
+        own row so the buttons never squeeze the title on a 320pt screen.
+      */}
+      <header className="type-cap sticky top-[env(safe-area-inset-top)] z-10 flex flex-col gap-1 border-b border-border bg-background px-4 py-3 sm:px-6 md:top-0">
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="min-w-0 flex-1 truncate text-title3 font-bold">
+            {draft.routineName ?? "Workout"}
+          </h1>
+          <div className="flex shrink-0 items-center gap-1">
+            <Button
+              variant="ghost"
+              aria-label="Discard workout"
+              className="px-3 whitespace-nowrap text-danger hover:text-danger"
+              onClick={() => setDiscardOpen(true)}
+            >
+              Discard
+            </Button>
+            {/* Primary (yellow) only once there's something to save. */}
+            <Button
+              variant={counts.done > 0 ? "primary" : "secondary"}
+              className="px-4 whitespace-nowrap"
+              onClick={() => setFinishOpen(true)}
+            >
+              Finish
+            </Button>
+          </div>
+        </div>
+        {clockRunning ? (
           <p className="text-footnote text-muted-foreground">
-            <span className="tabular-nums text-accent">
-              {formatElapsed(draft.startedAt, now)}
-            </span>
+            <span className="tabular-nums text-accent">{clockLabel(draft, now)}</span>
             {" · "}
             {plural(totals.sets, "set")} · {formatWeight(totals.volume, unit)}
             {formatCardioSuffix(totals.cardioSec)}
           </p>
-        </div>
-        {/* Primary (yellow) only once there's something to save. */}
-        <Button variant={counts.done > 0 ? "primary" : "secondary"} onClick={() => setFinishOpen(true)}>
-          Finish
-        </Button>
+        ) : (
+          // The clock waits for the user (1.1-B): being timed before choosing
+          // anything was "a bit of a jump scare". The first ✓ also starts it.
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-footnote text-muted-foreground">
+            <span>Not started</span>
+            {/* No aria-label: the name is the visible "Start timer", so voice
+                control's "tap Start timer" (the hint's wording) works (1.1-B). */}
+            <Button
+              variant="secondary"
+              className="px-4 whitespace-nowrap"
+              onClick={startClock}
+            >
+              <Timer aria-hidden />
+              Start timer
+            </Button>
+            <span>or tick a set</span>
+          </div>
+        )}
       </header>
 
       <div className="flex flex-col gap-3 px-4 pt-4 sm:px-6">
+        <LoggerHint />
         {draft.exercises.length === 0 && (
           <EmptyState
             className="p-0 sm:p-0"
@@ -257,13 +299,6 @@ function Logger({
             Add exercise
           </Button>
         )}
-        <button
-          type="button"
-          onClick={() => setDiscardOpen(true)}
-          className="mx-auto mt-4 min-h-11 px-4 text-footnote font-medium text-danger"
-        >
-          Discard workout
-        </button>
       </div>
 
       <ExercisePicker
@@ -280,9 +315,22 @@ function Logger({
         onClose={() => setFinishOpen(false)}
         footer={
           <div className="flex flex-col gap-2">
-            {counts.done > 0 && (
+            {counts.done > 0 ? (
               <Button className="min-h-12 text-body font-bold" onClick={confirmFinish}>
                 Finish and save
+              </Button>
+            ) : (
+              // This sheet is already the confirmation, so it discards at once
+              // (1.1-B): a tester tapped Finish to stop the clock and was stuck.
+              <Button
+                variant="destructive"
+                className="min-h-12 text-body font-bold"
+                onClick={() => {
+                  discard();
+                  setFinishOpen(false);
+                }}
+              >
+                Discard workout
               </Button>
             )}
             <Button
@@ -310,7 +358,7 @@ function Logger({
           </div>
         ) : (
           <p className="text-footnote text-muted-foreground">
-            Tick at least one set to finish. To throw this workout away, use Discard workout.
+            Tick at least one set to save this workout. Or discard it to start over.
           </p>
         )}
       </Sheet>

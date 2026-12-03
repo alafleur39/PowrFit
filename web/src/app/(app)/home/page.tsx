@@ -18,9 +18,10 @@ import { useNow } from "@/components/workout/use-now";
 import { useRecentWorkouts } from "@/components/workout/use-workout-logs";
 import { useWeekStats } from "@/components/workout/use-week-stats";
 import { PRESET_ROUTINES, workoutTotals } from "@/lib/strength";
-import { formatCardioMinutes, formatCardioSuffix, formatDate, formatElapsed, formatWeight, formatWeightAmount, plural, weekStart } from "@/lib/workout/format";
+import { formatCardioMinutes, formatCardioSuffix, formatDate, formatWeight, formatWeightAmount, plural, weekStart } from "@/lib/workout/format";
 import { workoutLogHref } from "@/lib/routes";
 import { weekStreak } from "@/lib/workout/week-stats";
+import { clockLabel } from "@/lib/workout/workout-clock";
 
 // Home is a training dashboard (D13, design spec §6.1): resume or start a
 // workout, this week's numbers, and the last workout. From the 2nd workout,
@@ -57,7 +58,7 @@ function StartOrResume() {
       >
         <span className="min-w-0">
           <span className="block text-caption font-semibold tracking-wide text-accent uppercase">
-            In progress · <span className="tabular-nums">{formatElapsed(draft.startedAt, now)}</span>
+            In progress · <span className="tabular-nums">{clockLabel(draft, now)}</span>
           </span>
           <span className="block truncate text-headline font-bold">{draft.routineName ?? "Workout"}</span>
           <span className="block text-footnote text-muted-foreground">Tap to keep logging</span>
