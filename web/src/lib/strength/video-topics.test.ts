@@ -15,6 +15,19 @@ describe("videoQuery", () => {
     expect(videoQuery("form:stair-climber")).toBe("stair climber proper form tutorial");
   });
 
+  it("keeps every 1.0 plateau topic and adds form topics for 1.1 exercises (1.1-C)", () => {
+    // 1.0 may still ask for a plateau on an exercise 1.1 logs by reps or time.
+    expect(isVideoTopic("plateau:push-up")).toBe(true);
+    expect(isVideoTopic("plateau:plank")).toBe(true);
+    expect(isVideoTopic("plateau:assisted-pull-up")).toBe(true);
+    // New weight-tracked exercises get one; new holds and stretches don't.
+    expect(isVideoTopic("plateau:dumbbell-6-way-shoulder-raise")).toBe(true);
+    expect(isVideoTopic("plateau:side-plank")).toBe(false);
+    expect(isVideoTopic("plateau:childs-pose")).toBe(false);
+    expect(videoQuery("form:side-plank")).toBe("side plank proper form tutorial");
+    expect(isVideoTopic("form:worlds-greatest-stretch")).toBe(true);
+  });
+
   it.each([
     ["an unknown exercise", "form:zercher-squat"],
     ["a plateau on cardio", "plateau:stair-climber"],
@@ -39,9 +52,13 @@ describe("allVideoTopics", () => {
     for (const topic of topics) expect(videoQuery(topic), topic).not.toBeNull();
   });
 
-  it("stays small enough to cache: 3 fixed, a plateau per strength exercise, a form per exercise", () => {
-    const strength = EXERCISES.filter((exercise) => !exercise.cardio).length;
-    expect(topics).toHaveLength(3 + strength + EXERCISES.length);
-    expect(topics.length).toBeLessThan(300);
+  it("stays small enough to cache: 3 fixed, a plateau per 1.0 strength or weight-tracked exercise, a form per exercise", () => {
+    // 125 strength exercises from 1.0 plus the 2 weight-tracked ones 1.1 added.
+    const plateaus = topics.filter((topic) => topic.startsWith("plateau:"));
+    expect(plateaus).toHaveLength(127);
+    expect(topics).toHaveLength(3 + plateaus.length + EXERCISES.length);
+    // Each topic is at most one cached /api/videos answer; 350 keeps the CDN
+    // cache small (raised from 300 in 1.1-C for the new catalog entries).
+    expect(topics.length).toBeLessThan(350);
   });
 });

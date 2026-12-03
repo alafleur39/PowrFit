@@ -17,7 +17,7 @@ import { SyncBadge } from "@/components/workout/sync-badge";
 import { useNow } from "@/components/workout/use-now";
 import { useRecentWorkouts } from "@/components/workout/use-workout-logs";
 import { useWeekStats } from "@/components/workout/use-week-stats";
-import { PRESET_ROUTINES, workoutTotals } from "@/lib/strength";
+import { SPLIT_ROUTINES, workoutTotals } from "@/lib/strength";
 import { formatCardioMinutes, formatCardioSuffix, formatDate, formatWeight, formatWeightAmount, plural, weekStart } from "@/lib/workout/format";
 import { workoutLogHref } from "@/lib/routes";
 import { weekStreak } from "@/lib/workout/week-stats";
@@ -68,19 +68,21 @@ function StartOrResume() {
     );
   }
 
-  // Suggest the preset after the last one done (Push → Pull → Leg).
+  // Suggest the preset after the last one done (Push → Pull → Leg). Only the
+  // split rotates (1.1-C): Bodyweight day, Warm-up and Cool-down are picked
+  // by hand, so a Cool-down never becomes "Day 1 of 6".
   const lastRoutine = items.find((item) => "log" in item && item.log.routineId);
-  const lastIndex = PRESET_ROUTINES.findIndex(
+  const lastIndex = SPLIT_ROUTINES.findIndex(
     (routine) => lastRoutine && "log" in lastRoutine && routine.id === lastRoutine.log.routineId
   );
-  const next = PRESET_ROUTINES[(lastIndex + 1) % PRESET_ROUTINES.length];
+  const next = SPLIT_ROUTINES[(lastIndex + 1) % SPLIT_ROUTINES.length];
   const isFirst = items.length === 0;
   // Why this one (UI playbook Phase 4): what came before it, in plain words
   // (Phase 7 review: "Push → Pull → Leg" read as jargon on a first visit).
   const reason =
     lastIndex >= 0 && lastRoutine && "log" in lastRoutine
-      ? `After ${PRESET_ROUTINES[lastIndex].name} on ${formatDate(lastRoutine.log.endedAt)}.`
-      : `Day 1 of ${PRESET_ROUTINES.length}: ${PRESET_ROUTINES.map((routine) => routine.name).join(", ")}.`;
+      ? `After ${SPLIT_ROUTINES[lastIndex].name} on ${formatDate(lastRoutine.log.endedAt)}.`
+      : `Day 1 of ${SPLIT_ROUTINES.length}: ${SPLIT_ROUTINES.map((routine) => routine.name).join(", ")}.`;
 
   return (
     <div className="rounded-card border border-border bg-surface p-4">

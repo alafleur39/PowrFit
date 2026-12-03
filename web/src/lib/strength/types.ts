@@ -5,6 +5,8 @@
 // all share it. Timestamps are ISO 8601 strings;
 // repositories convert to and from Firestore types at the boundary.
 
+import type { SetLoad, StretchKind, TrackingType } from "./tracking";
+
 // Enum-like values are `as const` arrays so the catalog (P1-07) and tests can
 // validate data against the same list the union types come from.
 
@@ -71,6 +73,12 @@ export type Exercise = {
   aliases?: readonly string[];
   /** Set on cardio exercises: logged by time, not weight × reps. */
   cardio?: { fields: readonly CardioField[] };
+  /** How sets are logged (1.1). Missing means "weight": weight × reps, as in 1.0. Cardio exercises ignore it. */
+  tracking?: TrackingType;
+  /** Each set's numbers are for one side (side plank, pistol squat); shown as "each side". */
+  perSide?: boolean;
+  /** Set on stretches (1.1-C): a dynamic (moving) or static (held) stretch. */
+  stretch?: StretchKind;
 };
 
 export type RoutineExercise = {
@@ -98,6 +106,14 @@ export type StrengthSet = {
   weight: number;
   unit: WeightUnit;
   done: boolean;
+  /**
+   * What `weight` means (1.1). Missing: an external load, as in 1.0.
+   * "bodyweight": weight is added weight (0 = none). "assisted": weight is
+   * always 0 and the help is in assistWeight, so 1.0 never counts it as load.
+   */
+  load?: SetLoad;
+  /** Assistance in `unit`; only with load "assisted". */
+  assistWeight?: number;
 };
 
 /** A stretch on a cardio machine. Only the time is required. */
@@ -124,6 +140,8 @@ export type LoggedExercise = {
   /** Snapshot so history stays readable if the catalog changes. */
   exerciseName: string;
   note?: string;
+  /** How it was logged (1.1). Missing: work it out from the sets, as in 1.0. */
+  tracking?: TrackingType;
   sets: LoggedSet[];
 };
 

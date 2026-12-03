@@ -5,15 +5,49 @@ import {
   EXERCISES,
   MECHANICS,
   MUSCLE_GROUPS,
+  STRETCH_KINDS,
+  TRACKING_TYPES,
   searchExercises,
+  trackingOf,
 } from "@/lib/strength";
 
 const names = (list: { name: string }[]) => list.map((exercise) => exercise.name);
 
 describe("EXERCISES catalog", () => {
-  it("has the 52 exercises approved under D7, 2 added for presets, 71 for more gyms and 11 cardio", () => {
-    expect(EXERCISES).toHaveLength(136);
+  it("has the 52 exercises approved under D7, 2 added for presets, 71 for more gyms, 11 cardio and 41 in 1.1", () => {
+    expect(EXERCISES).toHaveLength(177);
     expect(EXERCISES.filter((exercise) => exercise.cardio)).toHaveLength(11);
+    expect(EXERCISES.filter((exercise) => exercise.stretch === "dynamic")).toHaveLength(7);
+    expect(EXERCISES.filter((exercise) => exercise.stretch === "static")).toHaveLength(10);
+  });
+
+  it("uses only known tracking and stretch values (1.1-C)", () => {
+    for (const exercise of EXERCISES) {
+      if (exercise.tracking !== undefined) expect(TRACKING_TYPES, exercise.id).toContain(exercise.tracking);
+      if (exercise.stretch !== undefined) expect(STRETCH_KINDS, exercise.id).toContain(exercise.stretch);
+    }
+  });
+
+  it("logs every stretch by reps or time", () => {
+    for (const exercise of EXERCISES.filter((item) => item.stretch)) {
+      expect(["reps", "time"], exercise.id).toContain(exercise.tracking);
+    }
+  });
+
+  it("only marks an exercise per side when it is tracked by reps, bodyweight or time", () => {
+    for (const exercise of EXERCISES.filter((item) => item.perSide)) {
+      expect(["reps", "bodyweight", "time"], exercise.id).toContain(trackingOf(exercise));
+    }
+  });
+
+  it("tracks the 1.0 bodyweight exercises as agreed for 1.1", () => {
+    const tracking = (id: string) => trackingOf(EXERCISES.find((exercise) => exercise.id === id));
+    expect(tracking("pull-up")).toBe("bodyweight");
+    expect(tracking("burpee")).toBe("reps");
+    expect(tracking("plank")).toBe("time");
+    expect(tracking("assisted-pull-up")).toBe("assisted");
+    expect(tracking("barbell-bench-press")).toBe("weight");
+    expect(tracking("seated-dip-machine")).toBe("weight");
   });
 
   it("has unique, kebab-case ids", () => {
@@ -77,6 +111,8 @@ describe("searchExercises", () => {
       "Front squat",
       "Goblet squat",
       "Hack squat",
+      "Jump squat",
+      "Pistol squat",
       "Smith machine squat",
     ]);
     expect(names(searchExercises("pulld"))).toEqual(["Close-grip lat pulldown", "Lat pulldown", "Straight-arm pulldown"]);
@@ -94,7 +130,7 @@ describe("searchExercises", () => {
   });
 
   it("ignores punctuation", () => {
-    expect(names(searchExercises("pull up"))).toEqual(["Assisted pull-up", "Pull-up"]);
+    expect(names(searchExercises("pull up"))).toEqual(["Assisted pull-up", "Inverted row", "Pull-up"]);
     expect(names(searchExercises("farmers"))).toEqual(["Farmer's carry"]);
     expect(names(searchExercises("farmer’s"))).toEqual(["Farmer's carry"]);
   });
@@ -107,6 +143,7 @@ describe("searchExercises", () => {
       "Seated calf raise",
       "Smith machine calf raise",
       "Standing calf raise",
+      "Wall calf stretch",
     ]);
   });
 
@@ -139,6 +176,41 @@ describe("searchExercises", () => {
     expect(names(searchExercises("assault"))).toEqual(["Air bike"]);
     expect(names(searchExercises("rower"))).toEqual(["Rowing machine"]);
     expect(names(searchExercises("cross trainer"))).toEqual(["Elliptical"]);
+  });
+
+  it("finds what testers typed (1.1-C)", () => {
+    expect(names(searchExercises("pectoral fly"))).toEqual(["Cable fly", "Dumbbell fly", "Pec deck"]);
+    expect(names(searchExercises("rear delt"))).toEqual([
+      "Bent-over reverse fly",
+      "Cable rear delt fly",
+      "Reverse fly machine",
+    ]);
+    expect(names(searchExercises("triceps dips"))).toEqual(["Bench dip", "Dip"]);
+    expect(names(searchExercises("6 way"))).toEqual(["Dumbbell 6-way shoulder raise"]);
+    expect(names(searchExercises("side plank"))).toEqual(["Side plank"]);
+  });
+
+  it("finds every stretch by the word stretch, and by warm up or cool down", () => {
+    const stretches = searchExercises("stretch");
+    expect(stretches.length).toBeGreaterThanOrEqual(17);
+    for (const exercise of EXERCISES.filter((item) => item.stretch)) expect(stretches).toContain(exercise);
+    expect(searchExercises("warm up")).toHaveLength(7);
+    expect(searchExercises("cool down")).toHaveLength(10);
+  });
+
+  it("drops one trailing s from longer words, so plurals match", () => {
+    expect(names(searchExercises("planks"))).toEqual(["Plank", "Side plank"]);
+    expect(names(searchExercises("dips"))).toEqual(names(searchExercises("dip")));
+    expect(names(searchExercises("raises"))).toEqual(names(searchExercises("raise")));
+    // "press" becomes "pres", which still matches every press.
+    expect(names(searchExercises("press"))).toContain("Overhead press");
+    // A 3-letter plural loses its "s" only as a whole word: "push ups" finds
+    // every push-up, and "abs" skips the "ab" in "Cable" and "abduction".
+    expect(names(searchExercises("push ups"))).toEqual(names(searchExercises("push up")));
+    expect(names(searchExercises("push ups"))).toContain("Push-up");
+    expect(names(searchExercises("sit ups"))).toEqual(["Decline sit-up"]);
+    expect(names(searchExercises("abs"))).toEqual(["Ab crunch machine", "Ab wheel rollout"]);
+    expect(searchExercises("ab").length).toBeGreaterThan(2);
   });
 
   it("returns [] when nothing matches", () => {
