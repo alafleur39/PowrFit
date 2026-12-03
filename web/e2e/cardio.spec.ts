@@ -21,7 +21,8 @@ test("a stair climber session is logged by time and shows as cardio minutes", as
   await picker.getByRole("button", { name: /^Add/ }).click();
 
   const card = page.getByRole("region", { name: "Stair climber" });
-  await expect(card.getByRole("button", { name: "Set 1 not done" })).toBeDisabled();
+  // 1.1-A: never a disabled button (iOS swallows the tap); aria-disabled instead.
+  await expect(card.getByRole("button", { name: "Set 1 not done" })).toHaveAttribute("aria-disabled", "true");
   await card.getByLabel("Stair climber set 1 time").fill("20");
   await card.getByLabel("Stair climber set 1 level").fill("8");
   await card.getByLabel("Stair climber set 1 floors").fill("95");

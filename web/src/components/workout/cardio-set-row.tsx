@@ -1,8 +1,10 @@
 "use client";
 
+import { useId, useState } from "react";
 import { Check, X } from "lucide-react";
 
 import { canCompleteSet, type CardioField, type DistanceUnit, type DraftCardioSet } from "@/lib/strength";
+import { haptic } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
 import { formatCardioTime, parseDecimalInput, parseDurationInput, parseRepsInput } from "@/lib/workout/format";
 import { NumberField } from "./set-row";
@@ -110,6 +112,11 @@ export function CardioSetRow({
   const number = index + 1;
   const completable = canCompleteSet(set);
   const prefix = `${exerciseName} set ${number}`;
+  // Set when ✓ is tapped with no time; shown until the time changes (1.1-A).
+  const hintId = useId();
+  const [blockedAt, setBlockedAt] = useState<number | null | undefined>(undefined);
+  if (blockedAt !== undefined && (set.done || blockedAt !== set.durationSec)) setBlockedAt(undefined);
+  const noticeShown = !set.done && blockedAt !== undefined && blockedAt === set.durationSec;
 
   return (
     <li className={cn("flex flex-col gap-2 rounded-tile px-1 py-1", set.done && "bg-accent-muted")}>
@@ -124,13 +131,23 @@ export function CardioSetRow({
         />
         <button
           type="button"
-          onClick={onToggle}
+          onClick={(event) => {
+            if (set.done || completable) {
+              onToggle();
+              return;
+            }
+            // Never a silent, disabled button (1.1-A): iOS swallows the tap.
+            // Buzz, focus the time field (the row's first input) and say why.
+            haptic("warning");
+            event.currentTarget.closest("li")?.querySelector("input")?.focus();
+            setBlockedAt(set.durationSec);
+          }}
           aria-pressed={set.done}
           aria-label={`Set ${number} ${set.done ? "done" : "not done"}`}
-          title={completable || set.done ? undefined : "Enter a time first"}
-          disabled={!set.done && !completable}
+          aria-disabled={(!set.done && !completable) || undefined}
+          aria-describedby={!set.done && !completable ? hintId : undefined}
           className={cn(
-            "flex size-12 items-center justify-center rounded-tile border transition-colors disabled:opacity-40",
+            "flex size-12 items-center justify-center rounded-tile border transition-colors aria-disabled:opacity-40",
             set.done
               ? "border-accent bg-accent text-accent-foreground"
               : "border-border bg-surface text-muted-foreground hover:text-foreground"
@@ -138,6 +155,9 @@ export function CardioSetRow({
         >
           <Check className="size-6" aria-hidden />
         </button>
+        <span id={hintId} className="sr-only">
+          Add a time first.
+        </span>
         <button
           type="button"
           onClick={onRemove}
@@ -147,6 +167,11 @@ export function CardioSetRow({
           <X className="size-4" aria-hidden />
         </button>
       </div>
+      {noticeShown && (
+        <p role="status" className="px-1 text-footnote text-foreground">
+          Add a time first.
+        </p>
+      )}
       <div className="pl-10 pr-1">
         <CardioStatFields
           fields={fields}
