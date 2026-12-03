@@ -237,9 +237,10 @@ function Logger({
           // anything was "a bit of a jump scare". The first ✓ also starts it.
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-footnote text-muted-foreground">
             <span>Not started</span>
+            {/* No aria-label: the name is the visible "Start timer", so voice
+                control's "tap Start timer" (the hint's wording) works (1.1-B). */}
             <Button
               variant="secondary"
-              aria-label="Start workout timer"
               className="px-4 whitespace-nowrap"
               onClick={startClock}
             >
