@@ -93,6 +93,8 @@ export type WorkoutDraft = {
   nextKey: number;
   /** Set while resting after a ticked set. */
   rest?: DraftRest;
+  /** When the workout clock started: the Start tap or the first ticked set (1.1-B). null: not started yet. Missing on drafts saved before 1.1, which started at startedAt. */
+  clockStartedAt?: string | null;
 };
 
 const EXERCISES_BY_ID = new Map(EXERCISES.map((exercise) => [exercise.id, exercise]));
@@ -149,6 +151,7 @@ export function createDraft(options: {
     updatedAt: now,
     ...(routine && { routineId: routine.id, routineName: routine.name }),
     unit,
+    clockStartedAt: null,
     exercises,
     nextKey: exercises.length,
   };
@@ -422,7 +425,8 @@ export function finishDraft(draft: WorkoutDraft, now: string): WorkoutLog {
     schemaVersion: WORKOUT_LOG_SCHEMA_VERSION,
     ...(draft.routineId && { routineId: draft.routineId }),
     ...(draft.routineName && { routineName: draft.routineName }),
-    startedAt: draft.startedAt,
+    // The clock start, so Duration is training time, not time since the logger opened (1.1-B).
+    startedAt: draft.clockStartedAt ?? draft.startedAt,
     endedAt: now,
     updatedAt: now,
     exercises,
