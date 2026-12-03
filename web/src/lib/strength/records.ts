@@ -5,6 +5,9 @@
 // time an exercise is done doesn't count, and a tie isn't a PR. Records are
 // worked out from history on every read, never stored, so editing or
 // deleting a workout updates them. Cardio sets have no weight and never count.
+// Assisted sets (1.1-D) never count either: their weight is always 0 and the
+// assist helps rather than loads. Bodyweight sets count by added weight, so
+// a set with none is never a PR (the first best is 0 and a tie isn't one).
 
 import { convertWeight } from "./units";
 import { isCardioSet, type StrengthSet, type WeightUnit, type WorkoutLog } from "./types";
@@ -38,7 +41,7 @@ function heaviestSets(log: WorkoutLog): Map<string, { set: StrengthSet; name: st
   const result = new Map<string, { set: StrengthSet; name: string }>();
   for (const exercise of log.exercises) {
     for (const set of exercise.sets) {
-      if (!set.done || isCardioSet(set)) continue;
+      if (!set.done || isCardioSet(set) || set.load === "assisted") continue;
       const current = result.get(exercise.exerciseId);
       if (!current || toKg(set) > toKg(current.set) + EPSILON_KG) {
         result.set(exercise.exerciseId, { set, name: exercise.exerciseName });

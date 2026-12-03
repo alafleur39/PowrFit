@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { WorkoutLog } from "@/lib/strength";
 import { decodeWorkoutLog, encodeWorkoutLog } from "./workout-codec";
+import { decodeWorkoutLog as decodeWorkoutLog10 } from "./workout-codec-1-0.fixture";
 import { classifyError, errorCode, syncStatusFromMetadata } from "./sync-status";
 
 const log: WorkoutLog = {
@@ -128,5 +129,107 @@ describe("sync status", () => {
     expect(errorCode({ code: "firestore/unavailable" })).toBe("unavailable");
     expect(errorCode(new Error("boom"))).toBeUndefined();
     expect(errorCode(null)).toBeUndefined();
+  });
+});
+
+describe("flexible tracking (1.1-D)", () => {
+  const flexible: WorkoutLog = {
+    ...log,
+    exercises: [
+      {
+        exerciseId: "push-up",
+        exerciseName: "Push-up",
+        tracking: "bodyweight",
+        sets: [
+          { reps: 20, weight: 0, unit: "lb", done: true, load: "bodyweight" },
+          { reps: 8, weight: 25, unit: "lb", done: true, load: "bodyweight" },
+        ],
+      },
+      {
+        exerciseId: "burpee",
+        exerciseName: "Burpee",
+        tracking: "reps",
+        sets: [{ reps: 12, weight: 0, unit: "lb", done: true, load: "bodyweight" }],
+      },
+      {
+        exerciseId: "assisted-pull-up",
+        exerciseName: "Assisted pull-up",
+        tracking: "assisted",
+        sets: [{ reps: 8, weight: 0, unit: "lb", done: true, load: "assisted", assistWeight: 40 }],
+      },
+      {
+        exerciseId: "plank",
+        exerciseName: "Plank",
+        tracking: "time",
+        sets: [{ durationSec: 45, done: true }],
+      },
+      ...log.exercises,
+    ],
+    exerciseIds: ["push-up", "burpee", "assisted-pull-up", "plank", "barbell-row"],
+    totals: { sets: 6, reps: 54, volume: 1010, unit: "lb", cardioSec: 0 },
+  };
+
+  it("round-trips every kind and keeps schemaVersion 2", () => {
+    const encoded = encodeWorkoutLog(flexible);
+    expect(encoded.schemaVersion).toBe(2);
+    expect(decodeWorkoutLog(flexible.id, encoded)).toEqual({ ok: true, log: flexible });
+  });
+
+  it("writes the new fields only when they're there", () => {
+    const encoded = encodeWorkoutLog(log) as { exercises: Record<string, unknown>[] };
+    expect("tracking" in encoded.exercises[0]).toBe(false);
+    expect(Object.keys((encoded.exercises[0].sets as object[])[0])).toEqual(["reps", "weight", "unit", "done"]);
+  });
+
+  it("reads a 1.0-shaped document the same as before", () => {
+    const doc = encodeWorkoutLog(log);
+    expect(decodeWorkoutLog(log.id, doc)).toEqual(decodeWorkoutLog10(log.id, doc));
+  });
+
+  it("is still readable by the 1.0 decoder, which ignores the new fields", () => {
+    const result = decodeWorkoutLog10(flexible.id, encodeWorkoutLog(flexible));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const [pushUps, , assisted, plank] = result.log.exercises;
+    expect(pushUps).not.toHaveProperty("tracking");
+    expect(pushUps.sets[1]).toEqual({ reps: 8, weight: 25, unit: "lb", done: true });
+    // The assist never shows as load in 1.0: it reads 0 × 8.
+    expect(assisted.sets[0]).toEqual({ reps: 8, weight: 0, unit: "lb", done: true });
+    expect(plank.sets[0]).toEqual({ durationSec: 45, done: true });
+  });
+
+  it("drops an unknown tracking or load instead of failing", () => {
+    const doc = encodeWorkoutLog(log) as { exercises: Record<string, unknown>[] };
+    doc.exercises[0].tracking = "laps";
+    (doc.exercises[0].sets as Record<string, unknown>[])[0].load = "banded";
+    (doc.exercises[0].sets as Record<string, unknown>[])[0].assistWeight = 10;
+    expect(decodeWorkoutLog(log.id, doc)).toEqual({ ok: true, log });
+  });
+
+  it("reads assistWeight only on assisted sets", () => {
+    const doc = encodeWorkoutLog(log) as { exercises: Record<string, unknown>[] };
+    (doc.exercises[0].sets as Record<string, unknown>[])[0].load = "bodyweight";
+    (doc.exercises[0].sets as Record<string, unknown>[])[0].assistWeight = 10;
+    const result = decodeWorkoutLog(log.id, doc);
+    expect(result.ok && result.log.exercises[0].sets[0]).toEqual({
+      reps: 6,
+      weight: 135,
+      unit: "lb",
+      done: true,
+      load: "bodyweight",
+    });
+  });
+
+  it("refuses a negative or non-number assist", () => {
+    for (const assistWeight of [-5, "40"]) {
+      const doc = encodeWorkoutLog(flexible) as { exercises: Record<string, unknown>[] };
+      (doc.exercises[2].sets as Record<string, unknown>[])[0].assistWeight = assistWeight;
+      expect(decodeWorkoutLog(flexible.id, doc)).toMatchObject({ ok: false, reason: "invalid" });
+    }
+  });
+
+  it("still reports schemaVersion 3 as unsupported", () => {
+    const result = decodeWorkoutLog(flexible.id, { ...encodeWorkoutLog(flexible), schemaVersion: 3 });
+    expect(result).toMatchObject({ ok: false, reason: "unsupported" });
   });
 });

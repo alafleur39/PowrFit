@@ -100,3 +100,44 @@ describe("trendExercises", () => {
     ]);
   });
 });
+
+describe("flexible tracking (1.1-D)", () => {
+  const sets = (exerciseId: string, list: LoggedExercise["sets"]): LoggedExercise => ({
+    exerciseId,
+    exerciseName: exerciseId,
+    sets: list,
+  });
+
+  it("leaves assisted sets out of trends", () => {
+    const logs = [
+      log("a", local(2026, 9, 1), [
+        sets("pull", [
+          { weight: 0, reps: 8, unit: "lb", done: true, load: "assisted", assistWeight: 40 },
+          { weight: 0, reps: 8, unit: "lb", done: true, load: "assisted", assistWeight: 60 },
+        ]),
+      ]),
+    ];
+    expect(exerciseTrend(logs, "pull", "lb")).toEqual([]);
+    expect(trendExercises(logs)).toEqual([]);
+  });
+
+  it("doesn't list exercises only ever done at 0, or holds", () => {
+    const logs = [
+      log("a", local(2026, 9, 1), [
+        sets("push-up", [{ weight: 0, reps: 20, unit: "lb", done: true, load: "bodyweight" }]),
+        { ...sets("plank", [{ durationSec: 45, done: true }]), tracking: "time" },
+        bench(100, 5),
+      ]),
+    ];
+    expect(trendExercises(logs).map((entry) => entry.exerciseId)).toEqual(["barbell-bench-press"]);
+  });
+
+  it("charts a bodyweight exercise by added weight once it has some", () => {
+    const logs = [
+      log("a", local(2026, 9, 1), [sets("dip", [{ weight: 0, reps: 10, unit: "lb", done: true, load: "bodyweight" }])]),
+      log("b", local(2026, 9, 2), [sets("dip", [{ weight: 25, reps: 8, unit: "lb", done: true, load: "bodyweight" }])]),
+    ];
+    expect(trendExercises(logs)).toEqual([{ exerciseId: "dip", exerciseName: "dip", workouts: 2 }]);
+    expect(exerciseTrend(logs, "dip", "lb").map((point) => point.weight)).toEqual([0, 25]);
+  });
+});

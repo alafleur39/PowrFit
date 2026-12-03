@@ -2,7 +2,16 @@
 // be tested without a browser. Buckets use the device's local calendar, like
 // weekStart: a workout belongs to the day it ended on, where the user is.
 
-import { convertWeight, isCardioSet, roundWeight, workoutTotals, type WeightUnit, type WorkoutLog } from "@/lib/strength";
+import {
+  convertWeight,
+  isCardioSet,
+  roundWeight,
+  workoutTotals,
+  type LoggedSet,
+  type StrengthSet,
+  type WeightUnit,
+  type WorkoutLog,
+} from "@/lib/strength";
 import { weekStart } from "./format";
 
 export type ProgressRange = "week" | "month" | "year";
@@ -102,6 +111,15 @@ export function volumeBuckets(
 export type TrendPoint = { logId: string; endedAt: string; weight: number };
 
 /**
+ * A finished set with a weight to chart. Cardio sets and holds have none, and
+ * an assisted set's weight is always 0 with the help kept apart (1.1-D).
+ * Bodyweight sets chart their added weight.
+ */
+function chartable(set: LoggedSet): set is StrengthSet {
+  return set.done && !isCardioSet(set) && set.load !== "assisted";
+}
+
+/**
  * The heaviest finished set of one exercise in each workout that has it,
  * oldest first, converted to `unit`.
  */
@@ -116,7 +134,7 @@ export function exerciseTrend(
     for (const exercise of log.exercises) {
       if (exercise.exerciseId !== exerciseId) continue;
       for (const set of exercise.sets) {
-        if (!set.done || isCardioSet(set)) continue;
+        if (!chartable(set)) continue;
         const weight = convertWeight(set.weight, set.unit, unit);
         if (best === null || weight > best) best = weight;
       }
@@ -128,14 +146,21 @@ export function exerciseTrend(
 
 export type TrendExercise = { exerciseId: string; exerciseName: string; workouts: number };
 
-/** Exercises with finished sets, most-logged first, for the trend picker. */
+/**
+ * Exercises with finished sets, most-logged first, for the trend picker.
+ * Only exercises that were done with some weight are listed (1.1-D), so
+ * push-ups and assisted pull-ups don't get a flat line at 0.
+ */
 export function trendExercises(logs: readonly WorkoutLog[]): TrendExercise[] {
   const byId = new Map<string, TrendExercise>();
+  const weighted = new Set<string>();
   for (const log of logs) {
     const seen = new Set<string>();
     for (const exercise of log.exercises) {
-      // Cardio has no weight to chart.
-      if (seen.has(exercise.exerciseId) || !exercise.sets.some((set) => set.done && !isCardioSet(set))) continue;
+      const sets = exercise.sets.filter(chartable);
+      if (sets.some((set) => set.weight > 0)) weighted.add(exercise.exerciseId);
+      // Cardio and holds have no weight to chart.
+      if (seen.has(exercise.exerciseId) || sets.length === 0) continue;
       seen.add(exercise.exerciseId);
       const entry = byId.get(exercise.exerciseId) ?? {
         exerciseId: exercise.exerciseId,
@@ -146,7 +171,7 @@ export function trendExercises(logs: readonly WorkoutLog[]): TrendExercise[] {
       byId.set(exercise.exerciseId, entry);
     }
   }
-  return [...byId.values()].sort(
+  return [...byId.values()].filter((entry) => weighted.has(entry.exerciseId)).sort(
     (a, b) => b.workouts - a.workouts || a.exerciseName.localeCompare(b.exerciseName)
   );
 }

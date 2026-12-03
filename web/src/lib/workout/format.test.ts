@@ -12,6 +12,7 @@ import {
   plural,
   parseDecimalInput,
   parseDurationInput,
+  parseHoldInput,
   parseRepsInput,
   parseWeightInput,
   weekStart,
@@ -155,5 +156,55 @@ describe("cardio", () => {
     expect(parseDecimalInput("", 40)).toBeNull();
     expect(parseDecimalInput("3,5", 40)).toBe(3.5);
     expect(parseDecimalInput("41", 40)).toBeUndefined();
+  });
+});
+
+describe("flexible tracking (1.1-D)", () => {
+  it("shows bodyweight sets as reps, or + added weight", () => {
+    expect(
+      formatSetsLine(
+        [
+          { reps: 12, weight: 0, unit: "lb", done: true, load: "bodyweight" },
+          { reps: 1, weight: 0, unit: "lb", done: true, load: "bodyweight" },
+        ],
+        "lb"
+      )
+    ).toBe("12 reps, 1 rep");
+    expect(formatSetsLine([{ reps: 8, weight: 25, unit: "lb", done: true, load: "bodyweight" }], "lb")).toBe(
+      "+25 lb × 8"
+    );
+    expect(formatSetsLine([{ reps: 8, weight: 10, unit: "kg", done: true, load: "bodyweight" }], "lb")).toBe(
+      "+22 lb × 8"
+    );
+  });
+
+  it("shows assisted sets with their assist, in the display unit", () => {
+    expect(
+      formatSetsLine([{ reps: 8, weight: 0, unit: "lb", done: true, load: "assisted", assistWeight: 40 }], "lb")
+    ).toBe("8 reps, 40 lb assist");
+    expect(
+      formatSetsLine([{ reps: 8, weight: 0, unit: "kg", done: true, load: "assisted", assistWeight: 20 }], "lb")
+    ).toBe("8 reps, 44.1 lb assist");
+  });
+
+  it("shows holds as a time and weight × reps as before", () => {
+    expect(formatSetsLine([{ durationSec: 45, done: true }], "lb")).toBe("0:45");
+    expect(formatSetsLine([{ reps: 5, weight: 135, unit: "lb", done: true }], "lb")).toBe("135 × 5");
+  });
+
+  it("parses a hold: a plain number is seconds", () => {
+    expect(parseHoldInput("45")).toBe(45);
+    expect(parseHoldInput(" 30 ")).toBe(30);
+    expect(parseHoldInput("1:30")).toBe(90);
+    expect(parseHoldInput("0:45")).toBe(45);
+    expect(parseHoldInput("1:00:00")).toBe(3600);
+    expect(parseHoldInput("3600")).toBe(3600);
+    expect(parseHoldInput("")).toBeNull();
+    expect(parseHoldInput("0")).toBeUndefined();
+    expect(parseHoldInput("0:00")).toBeUndefined();
+    expect(parseHoldInput("3601")).toBeUndefined();
+    expect(parseHoldInput("1:75")).toBeUndefined();
+    expect(parseHoldInput("12.5")).toBeUndefined();
+    expect(parseHoldInput("abc")).toBeUndefined();
   });
 });

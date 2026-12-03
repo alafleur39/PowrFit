@@ -63,3 +63,38 @@ describe("personal records", () => {
     expect(beatsBest(lb(500), undefined)).toBe(false);
   });
 });
+
+describe("personal records with flexible tracking (1.1-D)", () => {
+  const assisted = (assistWeight: number): StrengthSet => ({
+    weight: 0,
+    reps: 8,
+    unit: "lb",
+    done: true,
+    load: "assisted",
+    assistWeight,
+  });
+  const bodyweight = (weight: number, reps = 10): StrengthSet => ({
+    weight,
+    reps,
+    unit: "lb",
+    done: true,
+    load: "bodyweight",
+  });
+
+  it("never counts assisted sets", () => {
+    const logs = [workout(1, { pull: [assisted(60)] }), workout(2, { pull: [assisted(20)] })];
+    expect(recordsByLog(logs).size).toBe(0);
+    expect(bestWeightsKg(logs).has("pull")).toBe(false);
+  });
+
+  it("counts bodyweight sets by added weight only", () => {
+    const first = workout(1, { dip: [bodyweight(0, 12)] });
+    const second = workout(2, { dip: [bodyweight(0, 20)] });
+    const third = workout(3, { dip: [bodyweight(25, 8)] });
+    const records = recordsByLog([first, second, third]);
+    expect(records.has(second.id)).toBe(false);
+    expect(records.get(third.id)).toEqual([
+      { exerciseId: "dip", exerciseName: "dip", weight: 25, unit: "lb", reps: 8 },
+    ]);
+  });
+});

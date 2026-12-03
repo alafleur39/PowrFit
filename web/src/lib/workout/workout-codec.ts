@@ -5,16 +5,26 @@
 // A document from a newer app version is reported as "unsupported" rather
 // than guessed at. Version 1 documents (before cardio) are read as version 2:
 // their sets are all strength sets and their cardio time is 0.
+//
+// 1.1-D adds optional fields, still at schemaVersion 2 because the live 1.0
+// app refuses any other version: exercises[i].tracking, and on strength sets
+// load ("bodyweight" | "assisted") and assistWeight. 1.0 ignores unknown keys,
+// so it still reads 1.1 logs (an assisted set shows as 0 × reps). Unknown
+// values from a newer app are dropped here rather than failing the log.
 
 import {
   DISTANCE_UNITS,
+  SET_LOADS,
+  TRACKING_TYPES,
   WEIGHT_UNITS,
   WORKOUT_LOG_SCHEMA_VERSION,
   isCardioSet,
   type CardioSet,
   type LoggedExercise,
   type LoggedSet,
+  type SetLoad,
   type StrengthSet,
+  type TrackingType,
   type WorkoutLog,
   type WorkoutTotals,
 } from "@/lib/strength";
@@ -26,7 +36,14 @@ const CARDIO_STATS = ["distance", "level", "floors", "inclinePct", "calories"] a
 
 function encodeSet(set: LoggedSet): Data {
   if (!isCardioSet(set)) {
-    return { reps: set.reps, weight: set.weight, unit: set.unit, done: set.done };
+    return {
+      reps: set.reps,
+      weight: set.weight,
+      unit: set.unit,
+      done: set.done,
+      ...(set.load !== undefined && { load: set.load }),
+      ...(set.assistWeight !== undefined && { assistWeight: set.assistWeight }),
+    };
   }
   const data: Data = { durationSec: set.durationSec };
   for (const key of CARDIO_STATS) if (set[key] !== undefined) data[key] = set[key];
@@ -55,6 +72,7 @@ export function encodeWorkoutLog(log: WorkoutLog): Data {
       exerciseId: exercise.exerciseId,
       exerciseName: exercise.exerciseName,
       ...(exercise.note !== undefined && { note: exercise.note }),
+      ...(exercise.tracking !== undefined && { tracking: exercise.tracking }),
       sets: exercise.sets.map(encodeSet),
     })),
     exerciseIds: [...log.exerciseIds],
@@ -115,22 +133,33 @@ function decodeSet(value: unknown, path: string): LoggedSet {
   if (!isObject(value)) fail(`${path} must be an object`);
   if (typeof value.done !== "boolean") fail(`${path}.done must be a boolean`);
   if (value.durationSec !== undefined) return decodeCardioSet(value, path, value.done);
-  return {
+  const set: StrengthSet = {
     reps: nonNegative(value.reps, `${path}.reps`, true),
     weight: nonNegative(value.weight, `${path}.weight`),
     unit: unit(value.unit, `${path}.unit`),
     done: value.done,
   };
+  // An unknown load is dropped, so the set reads as weight × reps (1.1-D).
+  if ((SET_LOADS as readonly unknown[]).includes(value.load)) set.load = value.load as SetLoad;
+  if (set.load === "assisted" && value.assistWeight !== undefined) {
+    set.assistWeight = nonNegative(value.assistWeight, `${path}.assistWeight`);
+  }
+  return set;
 }
 
 function decodeExercise(value: unknown, path: string): LoggedExercise {
   if (!isObject(value)) fail(`${path} must be an object`);
   if (!Array.isArray(value.sets)) fail(`${path}.sets must be a list`);
   const note = optionalString(value, "note");
+  // An unknown tracking is dropped: the sets still say how to show them.
+  const tracking = (TRACKING_TYPES as readonly unknown[]).includes(value.tracking)
+    ? (value.tracking as TrackingType)
+    : undefined;
   return {
     exerciseId: string(value, "exerciseId"),
     exerciseName: string(value, "exerciseName"),
     ...(note !== undefined && { note }),
+    ...(tracking !== undefined && { tracking }),
     sets: value.sets.map((set, i) => decodeSet(set, `${path}.sets[${i}]`)),
   };
 }

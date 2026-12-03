@@ -155,3 +155,43 @@ describe("cardio totals", () => {
     ).toEqual({ sets: 2, reps: 5, volume: 500, unit: "lb", cardioSec: 1200 });
   });
 });
+
+describe("flexible tracking (1.1-D)", () => {
+  it("counts holds as sets but not cardio time", () => {
+    const plank: LoggedExercise = {
+      ...exercise("plank", [
+        { durationSec: 45, done: true },
+        { durationSec: 60, done: true },
+      ]),
+      tracking: "time",
+    };
+    const treadmill = exercise("treadmill", [{ durationSec: 600, done: true }]);
+    expect(workoutTotals([plank, treadmill], "lb")).toEqual({
+      sets: 3,
+      reps: 0,
+      volume: 0,
+      unit: "lb",
+      cardioSec: 600,
+    });
+  });
+
+  it("adds bodyweight reps and only the added weight as volume", () => {
+    const dips = exercise("dip", [
+      { reps: 10, weight: 0, unit: "lb", done: true, load: "bodyweight" },
+      { reps: 8, weight: 25, unit: "lb", done: true, load: "bodyweight" },
+    ]);
+    expect(workoutTotals([dips], "lb")).toMatchObject({ sets: 2, reps: 18, volume: 200 });
+  });
+
+  it("adds assisted reps but no volume", () => {
+    const pullUps = exercise("assisted-pull-up", [
+      { reps: 8, weight: 0, unit: "lb", done: true, load: "assisted", assistWeight: 40 },
+    ]);
+    expect(workoutTotals([pullUps], "lb")).toMatchObject({ sets: 1, reps: 8, volume: 0 });
+  });
+
+  it("keeps rounding once at the end with added weight in another unit", () => {
+    const dips = exercise("dip", [{ reps: 3, weight: 10, unit: "kg", done: true, load: "bodyweight" }]);
+    expect(workoutTotals([dips], "lb").volume).toBe(66.1);
+  });
+});

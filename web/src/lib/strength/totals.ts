@@ -2,7 +2,10 @@
 //
 // Only sets marked done count. Volume is weight × reps (decision D6), so an
 // unweighted bodyweight set adds reps but no volume. Cardio sets count as
-// sets and add their time, but no reps or volume. Each set's weight is
+// sets and add their time, but no reps or volume. Holds (time sets of an
+// exercise saved with tracking "time", 1.1-D) count as sets but aren't cardio
+// time. Bodyweight sets add their added weight as volume; assisted sets add
+// reps and no volume, since the assist isn't load. Each set's weight is
 // converted to the target unit exactly and the sum is rounded once at the end,
 // so every screen shows the same number for the same workout.
 
@@ -40,14 +43,17 @@ export function workoutTotals(
   let cardioSec = 0;
 
   for (const exercise of exercises) {
+    // Decided from the saved data, never the catalog (shared contract).
+    const holds = exercise.tracking === "time";
     for (const set of exercise.sets) {
       if (!set.done) continue;
       sets += 1;
       if (isCardioSet(set)) {
-        cardioSec += set.durationSec;
+        if (!holds) cardioSec += set.durationSec;
         continue;
       }
-      volume += setVolume(set, unit);
+      if (set.load !== "assisted") volume += setVolume(set, unit);
+      else assertValidReps(set.reps);
       reps += set.reps;
     }
   }
