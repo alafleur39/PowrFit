@@ -204,9 +204,13 @@ describe("searchExercises", () => {
     expect(names(searchExercises("raises"))).toEqual(names(searchExercises("raise")));
     // "press" becomes "pres", which still matches every press.
     expect(names(searchExercises("press"))).toContain("Overhead press");
-    // Three letters or fewer are left alone: "abs" is not read as "ab".
-    expect(searchExercises("ab").length).toBeGreaterThan(0);
-    expect(searchExercises("abs")).toEqual([]);
+    // A 3-letter plural loses its "s" only as a whole word: "push ups" finds
+    // every push-up, and "abs" skips the "ab" in "Cable" and "abduction".
+    expect(names(searchExercises("push ups"))).toEqual(names(searchExercises("push up")));
+    expect(names(searchExercises("push ups"))).toContain("Push-up");
+    expect(names(searchExercises("sit ups"))).toEqual(["Decline sit-up"]);
+    expect(names(searchExercises("abs"))).toEqual(["Ab crunch machine", "Ab wheel rollout"]);
+    expect(searchExercises("ab").length).toBeGreaterThan(2);
   });
 
   it("returns [] when nothing matches", () => {

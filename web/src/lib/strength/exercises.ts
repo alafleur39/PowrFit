@@ -248,18 +248,17 @@ function normalize(text: string): string {
  *
  * Plurals (1.1-C): a query word longer than 3 letters loses one trailing "s",
  * so "dips" finds "Dip" and "planks" finds "Plank" ("press" becomes "pres",
- * which still matches; "abs" is left alone). Dropping a letter only ever
- * widens a match, so nothing found before is lost.
+ * which still matches). A 3-letter word matches as typed, or without its "s"
+ * only as a whole word: "push ups" finds "Push-up" and "abs" finds "Ab wheel
+ * rollout", but "abs" never matches the "ab" in "Cable" or "abduction".
+ * Either way a match only ever widens, so nothing found before is lost.
  */
 export function searchExercises(
   query: string,
   filters: ExerciseFilters = {},
   catalog: readonly Exercise[] = EXERCISES
 ): Exercise[] {
-  const words = normalize(query)
-    .split(" ")
-    .filter(Boolean)
-    .map((word) => (word.length > 3 && word.endsWith("s") ? word.slice(0, -1) : word));
+  const matchers = normalize(query).split(" ").filter(Boolean).map(wordMatcher);
 
   return catalog
     .filter((exercise) => {
@@ -267,8 +266,21 @@ export function searchExercises(
       if (filters.equipment && exercise.equipment !== filters.equipment) return false;
       return [exercise.name, ...(exercise.aliases ?? [])].some((text) => {
         const name = normalize(text);
-        return words.every((word) => name.includes(word));
+        return matchers.every((matches) => matches(name));
       });
     })
     .sort((a, b) => a.name.localeCompare(b.name, "en"));
+}
+
+/** Whether a normalized name contains one query word, allowing a plural "s" (see searchExercises). */
+function wordMatcher(word: string): (name: string) => boolean {
+  if (word.length > 3 && word.endsWith("s")) {
+    const stem = word.slice(0, -1);
+    return (name) => name.includes(stem);
+  }
+  if (word.length === 3 && word.endsWith("s") && !word.endsWith("ss")) {
+    const stem = word.slice(0, -1);
+    return (name) => name.includes(word) || name.split(" ").includes(stem);
+  }
+  return (name) => name.includes(word);
 }
