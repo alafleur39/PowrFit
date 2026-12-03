@@ -100,6 +100,15 @@ test("copy a preset into my routines and edit the copy", async ({ page }) => {
   await expect(page.getByRole("region", { name: "Presets" }).getByRole("heading", { name: "Leg day" })).toBeVisible();
 });
 
+test("presets include the bodyweight day and the stretch routines (1.1-C)", async ({ page }) => {
+  await signUp(page, testEmail("presets11"));
+  await page.goto("/workouts");
+  const presets = page.getByRole("region", { name: "Presets" });
+  for (const name of ["Push day", "Pull day", "Leg day", "Bodyweight day", "Warm-up", "Cool-down"]) {
+    await expect(presets.getByRole("heading", { name, exact: true })).toBeVisible();
+  }
+});
+
 test("save a finished workout as a routine", async ({ page }) => {
   await signUp(page, testEmail("saveas"));
   await page.getByRole("button", { name: "Start Push day" }).click();

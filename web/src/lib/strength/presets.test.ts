@@ -1,15 +1,19 @@
 import { describe, expect, it } from "vitest";
 
-import { EXERCISES, PRESET_ROUTINES } from "@/lib/strength";
+import { EXERCISES, PRESET_ROUTINES, SPLIT_ROUTINES, trackingOf } from "@/lib/strength";
 
 const catalogIds = new Set(EXERCISES.map((exercise) => exercise.id));
+const catalog = new Map(EXERCISES.map((exercise) => [exercise.id, exercise]));
 
 describe("PRESET_ROUTINES", () => {
-  it("offers push, pull and leg days", () => {
+  it("offers push, pull and leg days, then bodyweight, warm-up and cool-down (1.1-C)", () => {
     expect(PRESET_ROUTINES.map((routine) => routine.name)).toEqual([
       "Push day",
       "Pull day",
       "Leg day",
+      "Bodyweight day",
+      "Warm-up",
+      "Cool-down",
     ]);
   });
 
@@ -29,11 +33,19 @@ describe("PRESET_ROUTINES", () => {
     }
   );
 
-  it("has whole-number set targets and rep targets like 10 or 8–12", () => {
+  it("has whole-number set targets, rep targets like 10 or 8–12 and time targets like 30 s", () => {
     for (const routine of PRESET_ROUTINES) {
-      for (const { exerciseId, targetSets, targetReps } of routine.exercises) {
+      for (const { exerciseId, targetSets, targetReps, restSec } of routine.exercises) {
         expect(Number.isInteger(targetSets) && targetSets > 0, exerciseId).toBe(true);
+        // Stretch routines move straight on, so 0 is allowed (1.1-C).
+        if (restSec !== undefined) expect(Number.isInteger(restSec) && restSec >= 0, exerciseId).toBe(true);
 
+        if (trackingOf(catalog.get(exerciseId)) === "time") {
+          const match = /^(\d+) s$/.exec(targetReps ?? "");
+          expect(match, `${exerciseId}: ${targetReps}`).not.toBeNull();
+          expect(Number(match![1])).toBeGreaterThan(0);
+          continue;
+        }
         const match = /^(\d+)(?:–(\d+))?$/.exec(targetReps ?? "");
         expect(match, `${exerciseId}: ${targetReps}`).not.toBeNull();
         const [, low, high] = match!;
@@ -41,6 +53,28 @@ describe("PRESET_ROUTINES", () => {
         if (high) expect(Number(high)).toBeGreaterThan(Number(low));
       }
     }
+  });
+
+  it("builds Warm-up from dynamic stretches and Cool-down from static ones, with no rest", () => {
+    const routine = (id: string) => PRESET_ROUTINES.find((item) => item.id === id)!;
+    for (const [id, kind] of [
+      ["preset-warm-up", "dynamic"],
+      ["preset-cool-down", "static"],
+    ] as const) {
+      for (const exercise of routine(id).exercises) {
+        expect(catalog.get(exercise.exerciseId)?.stretch, exercise.exerciseId).toBe(kind);
+        expect(exercise.restSec).toBe(0);
+      }
+    }
+  });
+
+  it("rotates only the push / pull / legs split on Home", () => {
+    expect(SPLIT_ROUTINES.map((routine) => routine.id)).toEqual([
+      "preset-push-day",
+      "preset-pull-day",
+      "preset-leg-day",
+    ]);
+    for (const routine of SPLIT_ROUTINES) expect(PRESET_ROUTINES).toContain(routine);
   });
 
   it("matches the approved Pull and Leg day targets", () => {
