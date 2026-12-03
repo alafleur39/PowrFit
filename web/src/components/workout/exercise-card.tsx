@@ -82,7 +82,10 @@ export function ExerciseCard({
               filled in (1.1-A). */}
           {exercise.targetReps && (
             <p className="mt-0.5 text-footnote text-muted-foreground">
-              Target: <span className="tabular-nums">{exercise.sets.length} × {exercise.targetReps}</span>
+              Target:{" "}
+              <span className="tabular-nums">
+                {exercise.sets.length > 0 ? `${exercise.sets.length} × ${exercise.targetReps}` : exercise.targetReps}
+              </span>
             </p>
           )}
           {lastSets && lastSets.length > 0 && (

@@ -106,6 +106,43 @@ describe("updateSet edits flow down", () => {
     ]);
   });
 
+  it("doesn't flow a cleared field down, so nothing visible is wiped", () => {
+    const draft = draftWith([
+      { weight: 135, reps: 10 },
+      { weight: 135, reps: 10 },
+      { weight: 135, reps: 10 },
+    ]);
+    const next = updateSet(draft, "e0", 1, { reps: null }, T1);
+    expect(numbers(next)).toEqual([
+      [135, 10, false],
+      [135, null, false],
+      [135, 10, false],
+    ]);
+  });
+
+  it("only flows weight to sets in the same unit", () => {
+    let draft = draftWith([
+      { weight: 100, reps: 10 },
+      { weight: 100, reps: 10 },
+      { weight: 100, reps: 10 },
+    ]);
+    draft = {
+      ...draft,
+      exercises: [
+        {
+          ...draft.exercises[0],
+          sets: draft.exercises[0].sets.map((set, i) => (i === 2 ? { ...set, unit: "kg" as const } : set)),
+        },
+      ],
+    };
+    const next = updateSet(draft, "e0", 0, { weight: 105, reps: 8 }, T1);
+    expect(numbers(next)).toEqual([
+      [105, 8, false],
+      [105, 8, false],
+      [100, 8, false],
+    ]);
+  });
+
   it("never touches other exercises", () => {
     const draft = draftWith(
       [

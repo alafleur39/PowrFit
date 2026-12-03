@@ -214,8 +214,10 @@ export function SetRow({
   // The message from a ✓ that couldn't tick, kept only while the set is
   // unchanged, so it goes away once you type or the set is done (1.1-A).
   const [notice, setNotice] = useState<{ message: string; weight: number | null; reps: number | null } | null>(null);
-  const noticeShown =
-    notice && !set.done && notice.weight === set.weight && notice.reps === set.reps ? notice.message : null;
+  // Drop it for good once the set changes, so typing and then clearing a
+  // field doesn't bring an old message back.
+  if (notice && (set.done || notice.weight !== set.weight || notice.reps !== set.reps)) setNotice(null);
+  const noticeShown = notice && !set.done && notice.weight === set.weight && notice.reps === set.reps ? notice.message : null;
   const [editing, setEditing] = useState<"weight" | "reps" | null>(null);
   const step = WEIGHT_STEP[set.unit];
   // What ✓ will do, for VoiceOver (a title isn't reliably read).

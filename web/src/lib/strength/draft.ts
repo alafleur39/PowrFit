@@ -287,7 +287,9 @@ function assertCardioPatch(patch: DraftSetPatch): void {
  * the previous set's numbers, so before this those copies stayed behind while
  * empty sets (whose placeholders follow the set above) moved, which looked
  * random to testers. Done sets never change, and empty fields already follow
- * through placeholders. Cardio patches don't flow down.
+ * through placeholders. Cardio patches don't flow down. Clearing a field
+ * doesn't flow down (that would silently wipe numbers the user can see), and
+ * weight only flows to sets in the same unit, since 100 lb isn't 100 kg.
  */
 export function updateSet(
   draft: WorkoutDraft,
@@ -304,13 +306,14 @@ export function updateSet(
     assertSetIndex(exercise, index);
     const edited = exercise.sets[index];
     // The fields that flow down, with the value they're leaving behind.
-    const flows: { field: "weight" | "reps"; from: number; to: number | null }[] = [];
+    const flows: { field: "weight" | "reps"; from: number; to: number }[] = [];
+    const unit = isDraftCardioSet(edited) ? undefined : edited.unit;
     if (!isDraftCardioSet(edited)) {
       for (const field of ["weight", "reps"] as const) {
         if (!(field in patch)) continue;
         const from = edited[field];
         const to = (patch as Partial<Pick<DraftStrengthSet, "weight" | "reps">>)[field] ?? null;
-        if (from !== null && from !== to) flows.push({ field, from, to });
+        if (from !== null && to !== null && from !== to) flows.push({ field, from, to });
       }
     }
     return {
@@ -323,6 +326,7 @@ export function updateSet(
         if (i < index || set.done || isDraftCardioSet(set)) return set;
         let next = set;
         for (const { field, from, to } of flows) {
+          if (field === "weight" && set.unit !== unit) continue;
           if (next[field] === from) next = { ...next, [field]: to };
         }
         return next;

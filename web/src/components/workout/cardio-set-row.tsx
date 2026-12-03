@@ -115,6 +115,7 @@ export function CardioSetRow({
   // Set when ✓ is tapped with no time; shown until the time changes (1.1-A).
   const hintId = useId();
   const [blockedAt, setBlockedAt] = useState<number | null | undefined>(undefined);
+  if (blockedAt !== undefined && (set.done || blockedAt !== set.durationSec)) setBlockedAt(undefined);
   const noticeShown = !set.done && blockedAt !== undefined && blockedAt === set.durationSec;
 
   return (
