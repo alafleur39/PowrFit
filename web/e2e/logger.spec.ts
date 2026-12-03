@@ -41,7 +41,10 @@ test("on a first-time preset, ✓ fills reps from the target", async ({ page }) 
   await expect(bench.getByLabel("Set 1 reps")).toHaveAttribute("placeholder", "6");
 
   // With no weight, ✓ isn't ignored: it says why and focuses the weight.
-  await bench.getByRole("button", { name: "Set 1 not done" }).click();
+  // force: Playwright won't tap an aria-disabled button, but a finger can.
+  // A forced tap skips Playwright's waiting, so let the page transition end.
+  await expect.poll(() => page.evaluate(() => !("activeViewTransition" in document && document.activeViewTransition))).toBe(true);
+  await bench.getByRole("button", { name: "Set 1 not done" }).click({ force: true });
   await expect(bench.getByRole("status")).toHaveText("Add a weight first. Use 0 for bodyweight.");
   await expect(bench.getByLabel(/^Set 1 weight/)).toBeFocused();
 

@@ -57,6 +57,8 @@ test("a push-up switched to Bodyweight ticks with only reps", async ({ page }) =
   await expect(page.getByText("Workout saved")).toBeVisible();
   await expect(page.getByText("20 reps", { exact: true })).toBeVisible();
 
+  // "Workout saved" shows before the server has it (offline-first); wait for it.
+  await expect.poll(async () => (await listWorkoutLogs()).length, { timeout: 15_000 }).toBe(1);
   const [log] = await listWorkoutLogs();
   const json = JSON.stringify(log.fields);
   expect(json).toContain('"schemaVersion":{"integerValue":"2"}');
@@ -87,6 +89,8 @@ test("a plank is logged in seconds and isn't cardio", async ({ page }) => {
   await expect(page.getByText("Workout saved")).toBeVisible();
   await expect(page.getByText("0:45", { exact: true })).toBeVisible();
 
+  // "Workout saved" shows before the server has it (offline-first); wait for it.
+  await expect.poll(async () => (await listWorkoutLogs()).length, { timeout: 15_000 }).toBe(1);
   const [log] = await listWorkoutLogs();
   const json = JSON.stringify(log.fields);
   expect(json).toContain('"durationSec":{"integerValue":"45"}');
