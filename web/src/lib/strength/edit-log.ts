@@ -10,9 +10,12 @@ import { EXERCISE_NOTE_LIMIT } from "./draft";
 import { workoutTotals } from "./totals";
 import { isCardioSet, type CardioSet, type LoggedExercise, type LoggedSet, type StrengthSet, type WorkoutLog } from "./types";
 
-/** What an edit can change: weight and reps, or a cardio set's time and stats. */
+/**
+ * What an edit can change: weight and reps (or an assisted set's assist,
+ * 1.1-D), or a cardio set's or hold's time and stats.
+ */
 export type LogSetPatch =
-  | Partial<Pick<StrengthSet, "weight" | "reps">>
+  | Partial<Pick<StrengthSet, "weight" | "reps" | "assistWeight">>
   | Partial<Omit<CardioSet, "done">>;
 
 function assertExercise(log: WorkoutLog, index: number): LoggedExercise {
@@ -126,8 +129,14 @@ export function logProblems(log: WorkoutLog): string[] {
   if (strength.some((set) => !Number.isFinite(set.weight) || set.weight < 0)) {
     problems.push("Weights can't be negative or empty.");
   }
+  // Assisted sets (1.1-D) keep their help in assistWeight; 1.0 would reject
+  // the whole log if it were negative.
+  const assisted = strength.filter((set) => set.load === "assisted");
+  if (assisted.some((set) => set.assistWeight === undefined || !Number.isFinite(set.assistWeight) || set.assistWeight < 0)) {
+    problems.push("Every assisted set needs an assist weight.");
+  }
   if (cardio.some((set) => !Number.isInteger(set.durationSec) || set.durationSec < 1)) {
-    problems.push("Every cardio set needs a time.");
+    problems.push("Every timed set needs a time.");
   }
   return problems;
 }

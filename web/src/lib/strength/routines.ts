@@ -7,6 +7,7 @@
 // same limits are enforced by firestore.rules.
 
 import { EXERCISES } from "./exercises";
+import { trackingOf } from "./tracking";
 import { isCardioSet, type Routine, type RoutineExercise, type StrengthSet, type WorkoutLog } from "./types";
 
 export const ROUTINE_LIMITS = {
@@ -21,8 +22,16 @@ export const ROUTINE_LIMITS = {
 /** Sets and reps an exercise gets when it's added in the editor. */
 export const DEFAULT_TARGET_SETS = 3;
 export const DEFAULT_TARGET_REPS = "8–12";
+/** Target for a held exercise (plank, static stretch; 1.1-D), as "<seconds> s". */
+export const DEFAULT_TARGET_TIME = "30 s";
 
-const CATALOG_IDS = new Set(EXERCISES.map((exercise) => exercise.id));
+const CATALOG = new Map(EXERCISES.map((exercise) => [exercise.id, exercise]));
+
+/** True when the catalog logs this exercise as a held time, not a cardio machine (1.1-D). */
+export function isTimedExercise(exerciseId: string): boolean {
+  const exercise = CATALOG.get(exerciseId);
+  return exercise !== undefined && exercise.cardio === undefined && trackingOf(exercise) === "time";
+}
 
 export function isPresetRoutine(routine: Pick<Routine, "id">): boolean {
   return routine.id.startsWith("preset-");
@@ -74,10 +83,15 @@ export function routineFromWorkout(
     .map((exercise) => exercise.sets.filter((set) => set.done))
     .flatMap((done, index) => {
       if (done.length === 0) return [];
+      // Holds (1.1-D) target their longest time: "45 s".
+      const holds = log.exercises[index].tracking === "time" && done.every(isCardioSet);
       return [
         {
           exerciseId: log.exercises[index].exerciseId,
           targetSets: Math.min(done.length, ROUTINE_LIMITS.targetSets),
+          ...(holds && {
+            targetReps: `${Math.max(...done.map((set) => (isCardioSet(set) ? set.durationSec : 0)))} s`,
+          }),
           // Cardio sets have no reps, so they get no reps target.
           ...(done.every((set) => !isCardioSet(set)) && {
             targetReps: repsTarget(done.map((set) => (set as StrengthSet).reps)),
@@ -122,12 +136,10 @@ export function updateRoutineDetails(
 }
 
 export function addRoutineExercise(routine: Routine, exerciseId: string, now: string): Routine {
-  if (!CATALOG_IDS.has(exerciseId)) throw new RangeError(`Unknown exercise: ${exerciseId}`);
+  if (!CATALOG.has(exerciseId)) throw new RangeError(`Unknown exercise: ${exerciseId}`);
+  const targetReps = isTimedExercise(exerciseId) ? DEFAULT_TARGET_TIME : DEFAULT_TARGET_REPS;
   return touched(routine, now, {
-    exercises: [
-      ...routine.exercises,
-      { exerciseId, targetSets: DEFAULT_TARGET_SETS, targetReps: DEFAULT_TARGET_REPS },
-    ],
+    exercises: [...routine.exercises, { exerciseId, targetSets: DEFAULT_TARGET_SETS, targetReps }],
   });
 }
 
@@ -199,7 +211,7 @@ export function routineProblems(routine: Routine): string[] {
   }
   routine.exercises.forEach((exercise, i) => {
     const label = `Exercise ${i + 1}`;
-    if (!CATALOG_IDS.has(exercise.exerciseId)) problems.push(`${label} isn't in the catalog.`);
+    if (!CATALOG.has(exercise.exerciseId)) problems.push(`${label} isn't in the catalog.`);
     if (!isWhole(exercise.targetSets, 1, ROUTINE_LIMITS.targetSets)) {
       problems.push(`${label}: sets must be 1 to ${ROUTINE_LIMITS.targetSets}.`);
     }

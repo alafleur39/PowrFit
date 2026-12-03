@@ -12,6 +12,7 @@ import {
   ROUTINE_LIMITS,
   addRoutineExercise,
   cleanRoutine,
+  isTimedExercise,
   moveRoutineExercise,
   removeRoutineExercise,
   routineProblems,
@@ -25,6 +26,7 @@ import { ExercisePicker } from "./exercise-picker";
 import { Select } from "@/components/ui/select";
 
 const EXERCISE_NAMES = new Map(EXERCISES.map((exercise) => [exercise.id, exercise.name]));
+const PER_SIDE = new Set(EXERCISES.filter((exercise) => exercise.perSide).map((exercise) => exercise.id));
 const SET_OPTIONS = Array.from({ length: ROUTINE_LIMITS.targetSets }, (_, i) => i + 1);
 const REST_OPTIONS = [30, 45, 60, 90, 120, 150, 180, 240, 300];
 
@@ -127,6 +129,10 @@ export function RoutineEditor({
         <ol className="flex flex-col gap-3" aria-label="Exercises">
           {routine.exercises.map((exercise, index) => {
             const name = EXERCISE_NAMES.get(exercise.exerciseId) ?? exercise.exerciseId;
+            // Holds target a time ("30 s"); "each side" comes from the catalog,
+            // never the target text (1.1-D).
+            const timed = isTimedExercise(exercise.exerciseId);
+            const targetLabel = `${timed ? "Time" : "Reps"}${PER_SIDE.has(exercise.exerciseId) ? " each side" : ""}`;
             return (
               <li
                 key={`${exercise.exerciseId}-${index}`}
@@ -182,12 +188,12 @@ export function RoutineEditor({
                     </Select>
                   </label>
                   <label className="flex flex-col gap-1">
-                    <span className="text-caption text-muted-foreground">Reps</span>
+                    <span className="text-caption text-muted-foreground">{targetLabel}</span>
                     <input
-                      aria-label={`Reps for ${name}`}
+                      aria-label={`${targetLabel} for ${name}`}
                       value={exercise.targetReps ?? ""}
                       maxLength={ROUTINE_LIMITS.targetReps}
-                      placeholder="8–12"
+                      placeholder={timed ? "30 s" : "8–12"}
                       onChange={(event) =>
                         change((r, now) =>
                           updateRoutineExercise(r, index, { targetReps: event.target.value }, now)

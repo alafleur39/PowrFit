@@ -100,14 +100,36 @@ export function NumberField({
 }
 
 // Moved to lib/strength/suggestions (1.1-A); re-exported so imports still work.
+// `weight` is the value of the set's weight field: added weight for
+// bodyweight sets, the assist for assisted ones (1.1-D).
 export type { SetSuggestion };
 
-/** Why ✓ can't tick a set yet, shown under the row (1.1-A). */
-function missingMessage(weight: number | null, reps: number | null): string {
-  const noWeight = weight === null;
+/** How a strength set is logged (1.1-D); holds use CardioSetRow. */
+export type SetRowMode = "weight" | "bodyweight" | "reps" | "assisted";
+
+/**
+ * Why ✓ can't tick a set yet, shown under the row (1.1-A). `field` is the
+ * weight column's value (the assist when assisted, 1.1-D); bodyweight and
+ * reps-only sets need only reps.
+ */
+function missingMessage(mode: SetRowMode, field: number | null, reps: number | null): string {
   const noReps = reps === null || reps < 1;
-  if (noWeight && noReps) return "Add weight and reps first.";
-  return noWeight ? "Add a weight first. Use 0 for bodyweight." : "Add your reps first.";
+  const noField = (mode === "weight" || mode === "assisted") && field === null;
+  if (mode === "assisted") {
+    if (noField && noReps) return "Add the assist and reps first.";
+    return noField ? "Add the assist first. Use 0 for none." : "Add your reps first.";
+  }
+  if (noField && noReps) return "Add weight and reps first.";
+  return noField ? "Add a weight first. Use 0 for bodyweight." : "Add your reps first.";
+}
+
+/** What ✓ would fill in, read out by VoiceOver. */
+function suggestionText(mode: SetRowMode, weight: number | null, repsCount: number | null, unit: string): string {
+  const reps = `${repsCount} reps`;
+  if (mode === "reps") return reps;
+  if (mode === "assisted") return `${reps}, ${weight} ${unit} assist`;
+  if (mode === "bodyweight") return weight !== null && weight > 0 ? `+${weight} ${unit} × ${reps}` : reps;
+  return `${weight} ${unit} × ${reps}`;
 }
 
 const WEIGHT_STEP = { lb: 5, kg: 2.5 } as const;
@@ -153,7 +175,7 @@ function SetAccessory({
     <div
       style={keyboard > 0 ? { bottom: keyboard } : undefined}
       className={cn(
-        "type-cap fixed inset-x-0 bottom-0 z-50 border-t border-border bg-surface md:static md:col-span-4 md:border-0 md:bg-transparent md:pb-0",
+        "type-cap fixed inset-x-0 bottom-0 z-50 border-t border-border bg-surface md:static md:col-span-full md:border-0 md:bg-transparent md:pb-0",
         keyboard === 0 && "pb-[env(safe-area-inset-bottom)]"
       )}
     >
@@ -184,9 +206,12 @@ function SetAccessory({
 // set, else last session's), and ✓ on an empty set fills those in and ticks
 // it: one tap. While a field is focused, an accessory bar at the bottom has
 // steppers and Remove set, so a missed ✓ can't delete anything.
+// `mode` (1.1-D) decides the weight field: hidden for reps only, the added
+// weight for bodyweight, the assist for assisted.
 export function SetRow({
   index,
   set,
+  mode = "weight",
   suggestion,
   record = false,
   onChange,
@@ -195,43 +220,53 @@ export function SetRow({
 }: {
   index: number;
   set: DraftStrengthSet;
+  mode?: SetRowMode;
   /** No longer shown here: the card header shows the target (1.1-A). */
   targetReps?: string;
   suggestion?: SetSuggestion;
   /** This set is a new personal record (P4-03). */
   record?: boolean;
-  onChange: (patch: { weight?: number | null; reps?: number | null }) => void;
+  onChange: (patch: { weight?: number | null; reps?: number | null; assistWeight?: number | null }) => void;
   onToggle: () => void;
   onRemove: () => void;
 }) {
   const number = index + 1;
   const completable = canCompleteSet(set);
+  // The field the weight column edits (1.1-D).
+  const weightKey = mode === "assisted" ? "assistWeight" : "weight";
+  const weightValue = mode === "assisted" ? (set.assistWeight ?? null) : set.weight;
   // What ✓ fills in: only empty fields, and only from what's known (1.1-A).
-  const filled = { weight: set.weight ?? suggestion?.weight ?? null, reps: set.reps ?? suggestion?.reps ?? null };
-  const fillable = !completable && canCompleteSet({ ...set, ...filled });
+  // Reps-only sets have no weight field to fill (1.1-D).
+  const filled = {
+    field: mode === "reps" ? weightValue : (weightValue ?? suggestion?.weight ?? null),
+    reps: set.reps ?? suggestion?.reps ?? null,
+  };
+  const fillable = !completable && canCompleteSet({ ...set, [weightKey]: filled.field, reps: filled.reps });
   const blocked = !set.done && !completable && !fillable;
   const rowRef = useRef<HTMLLIElement>(null);
   // The message from a ✓ that couldn't tick, kept only while the set is
   // unchanged, so it goes away once you type or the set is done (1.1-A).
-  const [notice, setNotice] = useState<{ message: string; weight: number | null; reps: number | null } | null>(null);
+  const [notice, setNotice] = useState<{ message: string; field: number | null; reps: number | null } | null>(null);
   // Drop it for good once the set changes, so typing and then clearing a
   // field doesn't bring an old message back.
-  if (notice && (set.done || notice.weight !== set.weight || notice.reps !== set.reps)) setNotice(null);
-  const noticeShown = notice && !set.done && notice.weight === set.weight && notice.reps === set.reps ? notice.message : null;
+  if (notice && (set.done || notice.field !== weightValue || notice.reps !== set.reps)) setNotice(null);
+  const noticeShown = notice && !set.done && notice.field === weightValue && notice.reps === set.reps ? notice.message : null;
   const [editing, setEditing] = useState<"weight" | "reps" | null>(null);
   const step = WEIGHT_STEP[set.unit];
+  const weightName =
+    mode === "assisted" ? `assist in ${set.unit}` : mode === "bodyweight" ? `added weight in ${set.unit}` : `weight in ${set.unit}`;
   // What ✓ will do, for VoiceOver (a title isn't reliably read).
   const hintId = useId();
   const hint =
     set.done || completable
       ? undefined
       : fillable
-        ? `Fills in ${filled.weight} ${set.unit} × ${filled.reps} reps`
-        : missingMessage(filled.weight, filled.reps);
+        ? `Fills in ${suggestionText(mode, filled.field, filled.reps, set.unit)}`
+        : missingMessage(mode, filled.field, filled.reps);
 
   const stepWeight = (direction: -1 | 1) => {
-    const base = set.weight ?? suggestion?.weight ?? 0;
-    onChange({ weight: Math.max(0, Math.round((base + direction * step) * 100) / 100) });
+    const base = weightValue ?? suggestion?.weight ?? 0;
+    onChange({ [weightKey]: Math.max(0, Math.round((base + direction * step) * 100) / 100) });
   };
   const stepReps = (direction: -1 | 1) => {
     const base = set.reps ?? suggestion?.reps ?? 0;
@@ -245,8 +280,8 @@ export function SetRow({
     }
     // Fill only the empty fields the suggestion knows. The draft's update
     // reads a ref, so onChange then onToggle in a row is safe.
-    const patch: { weight?: number; reps?: number } = {};
-    if (set.weight === null && suggestion?.weight !== undefined) patch.weight = suggestion.weight;
+    const patch: { weight?: number; assistWeight?: number; reps?: number } = {};
+    if (mode !== "reps" && weightValue === null && suggestion?.weight !== undefined) patch[weightKey] = suggestion.weight;
     if (set.reps === null && suggestion?.reps !== undefined) patch.reps = suggestion.reps;
     if (Object.keys(patch).length > 0) onChange(patch);
     if (fillable) {
@@ -260,8 +295,8 @@ export function SetRow({
     const inputs = Array.from(rowRef.current?.querySelectorAll("input") ?? []);
     (inputs.find((input) => input.value === "") ?? inputs.at(-1))?.focus();
     setNotice({
-      message: missingMessage(filled.weight, filled.reps),
-      weight: patch.weight ?? set.weight,
+      message: missingMessage(mode, filled.field, filled.reps),
+      field: patch[weightKey] ?? weightValue,
       reps: patch.reps ?? set.reps,
     });
   };
@@ -270,7 +305,8 @@ export function SetRow({
     <li
       ref={rowRef}
       className={cn(
-        "type-cap grid grid-cols-[2rem_1fr_1fr_3rem] items-center gap-2 rounded-tile px-1 py-1",
+        "type-cap grid items-center gap-2 rounded-tile px-1 py-1",
+        mode === "reps" ? "grid-cols-[2rem_1fr_3rem]" : "grid-cols-[2rem_1fr_1fr_3rem]",
         set.done && "bg-accent-muted"
       )}
     >
@@ -285,16 +321,24 @@ export function SetRow({
           {number}
         </span>
       )}
-      <NumberField
-        value={set.weight}
-        parse={parseWeightInput}
-        onValue={(weight) => onChange({ weight })}
-        label={`Set ${number} weight in ${set.unit}`}
-        placeholder={suggestion?.weight !== undefined ? String(suggestion.weight) : "–"}
-        inputMode="decimal"
-        onFocus={() => setEditing("weight")}
-        onBlur={() => setEditing((current) => (current === "weight" ? null : current))}
-      />
+      {mode !== "reps" && (
+        <NumberField
+          value={weightValue}
+          parse={parseWeightInput}
+          onValue={(value) => onChange({ [weightKey]: value })}
+          label={`Set ${number} ${weightName}`}
+          placeholder={
+            mode === "bodyweight"
+              ? `+${suggestion?.weight ?? 0}`
+              : suggestion?.weight !== undefined
+                ? String(suggestion.weight)
+                : "–"
+          }
+          inputMode="decimal"
+          onFocus={() => setEditing("weight")}
+          onBlur={() => setEditing((current) => (current === "weight" ? null : current))}
+        />
+      )}
       <NumberField
         value={set.reps}
         parse={parseRepsInput}
@@ -325,13 +369,21 @@ export function SetRow({
         </span>
       )}
       {noticeShown && (
-        <p role="status" className="col-span-4 px-1 text-footnote text-foreground">
+        <p role="status" className="col-span-full px-1 text-footnote text-foreground">
           {noticeShown}
         </p>
       )}
       {editing && (
         <SetAccessory
-          title={`Set ${number} · ${editing === "weight" ? set.unit : "reps"}`}
+          title={`Set ${number} · ${
+            editing === "reps"
+              ? "reps"
+              : mode === "assisted"
+                ? `${set.unit} assist`
+                : mode === "bodyweight"
+                  ? `added ${set.unit}`
+                  : set.unit
+          }`}
           less={editing === "weight" ? `Take ${step} ${set.unit} off set ${number}` : `One rep fewer on set ${number}`}
           more={editing === "weight" ? `Add ${step} ${set.unit} to set ${number}` : `One rep more on set ${number}`}
           amount={editing === "weight" ? String(step) : "1"}

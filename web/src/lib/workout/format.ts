@@ -46,13 +46,25 @@ export function plural(count: number, one: string, many = `${one}s`): string {
   return `${count} ${count === 1 ? one : many}`;
 }
 
-/** "135 × 6, 135 × 5" with each set converted to `unit`; cardio sets as formatCardioSet. */
+/**
+ * "135 × 6, 135 × 5" with each set converted to `unit`; cardio sets and holds
+ * as formatCardioSet. Each set is shown by its own saved shape (1.1-D), never
+ * by the catalog: bodyweight "12 reps" or "+25 lb × 8", assisted
+ * "8 reps, 40 lb assist".
+ */
 export function formatSetsLine(sets: readonly LoggedSet[], unit: WeightUnit): string {
   return sets
     .map((set) => {
       if (isCardioSet(set)) return formatCardioSet(set);
-      const weight = roundWeight(convertWeight(set.weight, set.unit, unit), unit);
-      return `${numberFormat.format(weight)} × ${set.reps}`;
+      const inUnit = (value: number) =>
+        numberFormat.format(roundWeight(convertWeight(value, set.unit, unit), unit));
+      if (set.load === "assisted") {
+        return `${plural(set.reps, "rep")}, ${inUnit(set.assistWeight ?? 0)} ${unit} assist`;
+      }
+      if (set.load === "bodyweight") {
+        return set.weight > 0 ? `+${inUnit(set.weight)} ${unit} × ${set.reps}` : plural(set.reps, "rep");
+      }
+      return `${inUnit(set.weight)} × ${set.reps}`;
     })
     .join(", ");
 }
@@ -108,6 +120,29 @@ export function parseDurationInput(text: string): number | null | undefined {
     return undefined;
   }
   return seconds >= 1 && seconds <= 24 * 3600 ? seconds : undefined;
+}
+
+/** Longest hold (1.1-D): an hour. */
+const MAX_HOLD_SEC = 3600;
+
+/**
+ * Parses a hold's time (plank, wall sit, static stretch; 1.1-D). Unlike a
+ * cardio time, a plain number is seconds ("45" is 45 s), and "1:30" is
+ * minutes and seconds ("1:00:00" too, which is how formatCardioTime shows
+ * an hour). "" is null; junk, 0 and more than an hour are undefined.
+ */
+export function parseHoldInput(text: string): number | null | undefined {
+  const trimmed = text.trim();
+  if (trimmed === "") return null;
+  let seconds: number;
+  if (/^\d+$/.test(trimmed)) {
+    seconds = Number(trimmed);
+  } else if (/^\d+(:[0-5]\d){1,2}$/.test(trimmed)) {
+    seconds = trimmed.split(":").reduce((total, part) => total * 60 + Number(part), 0);
+  } else {
+    return undefined;
+  }
+  return seconds >= 1 && seconds <= MAX_HOLD_SEC ? seconds : undefined;
 }
 
 /** Parses an optional decimal stat (distance, level, incline) up to `max`. */

@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  DEFAULT_TARGET_REPS,
   PRESET_ROUTINES,
   addRoutineExercise,
+  isTimedExercise,
   cleanRoutine,
   ROUTINE_LIMITS,
   copyName,
@@ -133,5 +135,60 @@ describe("routines", () => {
 
   it("trims before saving", () => {
     expect(cleanRoutine({ ...valid, name: " Back ", notes: " " })).toEqual(valid);
+  });
+});
+
+describe("time targets (1.1-D)", () => {
+  const at = "2026-12-01T18:00:00.000Z";
+  const finished: WorkoutLog = {
+    id: "w1",
+    schemaVersion: 2,
+    startedAt: at,
+    endedAt: at,
+    updatedAt: at,
+    exercises: [
+      {
+        exerciseId: "plank",
+        exerciseName: "Plank",
+        tracking: "time",
+        sets: [
+          { durationSec: 45, done: true },
+          { durationSec: 60, done: true },
+        ],
+      },
+      {
+        exerciseId: "push-up",
+        exerciseName: "Push-up",
+        tracking: "bodyweight",
+        sets: [
+          { reps: 20, weight: 0, unit: "lb", done: true, load: "bodyweight" },
+          { reps: 15, weight: 0, unit: "lb", done: true, load: "bodyweight" },
+        ],
+      },
+      {
+        exerciseId: "treadmill",
+        exerciseName: "Treadmill",
+        sets: [{ durationSec: 600, done: true }],
+      },
+    ],
+    exerciseIds: ["plank", "push-up", "treadmill"],
+    totals: { sets: 5, reps: 35, volume: 0, unit: "lb", cardioSec: 600 },
+  };
+
+  it("gives holds their longest time, reps a range and cardio nothing", () => {
+    const routine = routineFromWorkout(finished, { id: "r1", now: at, name: "Core" });
+    expect(routine.exercises).toEqual([
+      { exerciseId: "plank", targetSets: 2, targetReps: "60 s" },
+      { exerciseId: "push-up", targetSets: 2, targetReps: "15–20" },
+      { exerciseId: "treadmill", targetSets: 1 },
+    ]);
+    expect(routine.exercises[0].targetReps).toMatch(/^(\d+) s$/);
+  });
+
+  it("gives untagged exercises a reps target", () => {
+    const routine = addRoutineExercise(newRoutine({ id: "r1", now: at }), "barbell-bench-press", at);
+    expect(routine.exercises[0].targetReps).toBe(DEFAULT_TARGET_REPS);
+    expect(isTimedExercise("treadmill")).toBe(false);
+    expect(isTimedExercise("barbell-bench-press")).toBe(false);
   });
 });

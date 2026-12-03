@@ -143,6 +143,39 @@ describe("workoutLogs validation", () => {
     );
   });
 
+  // 1.1-D: new optional fields, still schemaVersion 2 so the live 1.0 app
+  // keeps reading them. firestore.rules doesn't inspect sets.
+  const flexible = encodeWorkoutLog({
+    ...log,
+    exercises: [
+      {
+        exerciseId: "push-up",
+        exerciseName: "Push-up",
+        tracking: "bodyweight",
+        sets: [{ reps: 8, weight: 25, unit: "lb", done: true, load: "bodyweight" }],
+      },
+      {
+        exerciseId: "assisted-pull-up",
+        exerciseName: "Assisted pull-up",
+        tracking: "assisted",
+        sets: [{ reps: 8, weight: 0, unit: "lb", done: true, load: "assisted", assistWeight: 40 }],
+      },
+      { exerciseId: "plank", exerciseName: "Plank", tracking: "time", sets: [{ durationSec: 45, done: true }] },
+    ],
+    exerciseIds: ["push-up", "assisted-pull-up", "plank"],
+    totals: { sets: 3, reps: 16, volume: 200, unit: "lb", cardioSec: 0 },
+  });
+
+  it("accepts a 1.1 workout with bodyweight, assisted and timed sets and exercise tracking", async () => {
+    await assertSucceeds(aliceLog().set(flexible));
+    // And a 1.0 client can still rewrite it in its own shape.
+    await assertSucceeds(aliceLog().set(valid));
+  });
+
+  it("still refuses schemaVersion 3, even for a 1.1 workout", async () => {
+    await assertFails(aliceLog().set({ ...flexible, schemaVersion: 3 }));
+  });
+
   it.each([
     ["an id that doesn't match the document", { ...valid, id: "other" }],
     ["a newer schemaVersion", { ...valid, schemaVersion: 3 }],

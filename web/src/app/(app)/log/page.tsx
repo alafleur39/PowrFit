@@ -28,6 +28,7 @@ import {
   lastSetsForExercise,
   removeExercise,
   setExerciseNote,
+  setExerciseTracking,
   removeSet,
   toggleSetDone,
   updateSet,
@@ -289,6 +290,9 @@ function Logger({
             onRemove={() => update((current, time) => removeExercise(current, exercise.key, time))}
             onNoteChange={(note) =>
               update((current, time) => setExerciseNote(current, exercise.key, note, time))
+            }
+            onTrackingChange={(tracking) =>
+              update((current, time) => setExerciseTracking(current, exercise.key, tracking, time))
             }
           />
         ))}
