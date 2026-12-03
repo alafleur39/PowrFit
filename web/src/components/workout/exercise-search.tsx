@@ -8,6 +8,7 @@ import {
   MUSCLE_GROUPS,
   searchExercises,
   type Equipment,
+  type Exercise,
   type MuscleGroup,
 } from "@/lib/strength";
 import { cn } from "@/lib/utils";
@@ -16,6 +17,17 @@ import { Select } from "@/components/ui/select";
 /** "Full body", "Barbell": catalog values as labels. */
 export const catalogLabel = (value: string) =>
   value === "full-body" ? "Full body" : value.charAt(0).toUpperCase() + value.slice(1);
+
+/**
+ * What a list row says an exercise is: "Cardio", "Dynamic stretch" or
+ * "Static stretch" (1.1-C), otherwise its primary muscle.
+ */
+export function exerciseKindLabel(exercise: Exercise): string {
+  if (exercise.cardio) return "Cardio";
+  if (exercise.stretch === "dynamic") return "Dynamic stretch";
+  if (exercise.stretch === "static") return "Static stretch";
+  return catalogLabel(exercise.primaryMuscle);
+}
 
 /** Search text and filters over the built-in catalog, and the matches. */
 export function useExerciseSearch() {

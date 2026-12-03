@@ -6,7 +6,7 @@ import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Sheet } from "@/components/ui/sheet";
-import { catalogLabel, ExerciseSearchControls, useExerciseSearch } from "./exercise-search";
+import { catalogLabel, exerciseKindLabel, ExerciseSearchControls, useExerciseSearch } from "./exercise-search";
 
 // Exercise picker (design spec §6.3): search, muscle chips and an equipment
 // filter over the built-in catalog. Runs on the device, so it works offline.
@@ -81,7 +81,7 @@ export function ExercisePicker({
                   <span className="min-w-0">
                     <span className="block font-medium text-foreground">{exercise.name}</span>
                     <span className="block text-footnote text-muted-foreground">
-                      {exercise.cardio ? "Cardio" : catalogLabel(exercise.primaryMuscle)} · {catalogLabel(exercise.equipment)}
+                      {exerciseKindLabel(exercise)} · {catalogLabel(exercise.equipment)}
                     </span>
                   </span>
                 </button>

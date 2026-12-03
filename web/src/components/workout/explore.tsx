@@ -7,7 +7,7 @@ import { EXERCISES, type Exercise } from "@/lib/strength";
 import { formatDate, formatWeight } from "@/lib/workout/format";
 import { exerciseTrend } from "@/lib/workout/progress";
 import { useActiveWorkout } from "./active-workout-provider";
-import { catalogLabel, ExerciseSearchControls, useExerciseSearch } from "./exercise-search";
+import { catalogLabel, exerciseKindLabel, ExerciseSearchControls, useExerciseSearch } from "./exercise-search";
 import { TrendChart } from "./progress-charts";
 import { useHistoryLogs } from "./use-records";
 
@@ -41,7 +41,7 @@ export function Explore() {
                 <span className="min-w-0 flex-1">
                   <span className="block font-medium text-foreground">{exercise.name}</span>
                   <span className="block text-footnote text-muted-foreground">
-                    {exercise.cardio ? "Cardio" : catalogLabel(exercise.primaryMuscle)} · {catalogLabel(exercise.equipment)}
+                    {exerciseKindLabel(exercise)} · {catalogLabel(exercise.equipment)}
                   </span>
                 </span>
                 <ChevronRight className="size-5 shrink-0 text-muted-foreground" aria-hidden />
