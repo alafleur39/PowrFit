@@ -6,7 +6,7 @@ import { Dumbbell } from "lucide-react";
 
 import { isSamePath } from "@/components/shell/nav-config";
 
-import { formatElapsed } from "@/lib/workout/format";
+import { clockLabel } from "@/lib/workout/workout-clock";
 import { useActiveWorkout } from "./active-workout-provider";
 import { formatRest, restRemaining } from "./rest-timer";
 import { useNow } from "./use-now";
@@ -34,7 +34,7 @@ export function ActiveWorkoutStrip() {
       <span className="tabular-nums text-accent">
         {draft.rest && restRemaining(draft.rest, now) > 0
           ? `Rest ${formatRest(restRemaining(draft.rest, now))}`
-          : formatElapsed(draft.startedAt, now)}
+          : clockLabel(draft, now)}
       </span>
     </Link>
   );

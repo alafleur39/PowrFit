@@ -52,6 +52,7 @@ import {
 import { classifyError, errorCode } from "@/lib/workout/sync-status";
 import { deleteWorkoutLog, saveWorkoutLog } from "@/lib/workout/workout-repo";
 import { syncRestNotification } from "@/lib/rest-notification";
+import { autoStartClock, startClock as startClockIn } from "@/lib/workout/workout-clock";
 
 type DraftChange = (draft: WorkoutDraft, now: string) => WorkoutDraft;
 
@@ -67,6 +68,8 @@ type ActiveWorkoutContextValue = {
   storageProblem: boolean;
   start: (routine?: Routine) => WorkoutDraft;
   update: (change: DraftChange) => void;
+  /** Starts the workout clock from the Start timer button (1.1-B). No-op once running. */
+  startClock: () => void;
   discard: () => void;
   /** Finishes the draft and returns the new workout's id. */
   finish: () => string;
@@ -239,10 +242,15 @@ export function ActiveWorkoutProvider({ children }: PropsWithChildren) {
   const update = useCallback(
     (change: DraftChange) => {
       const current = draftRef.current;
-      if (current) persistDraft(change(current, nowIso()));
+      if (!current) return;
+      const now = nowIso();
+      // The first ticked set starts the clock, wherever it was ticked (1.1-B).
+      persistDraft(autoStartClock(change(current, now), now));
     },
     [persistDraft]
   );
+
+  const startClock = useCallback(() => update(startClockIn), [update]);
 
   const discard = useCallback(() => persistDraft(null), [persistDraft]);
 
@@ -318,6 +326,7 @@ export function ActiveWorkoutProvider({ children }: PropsWithChildren) {
       storageProblem,
       start,
       update,
+      startClock,
       discard,
       finish,
       retryReceipt,
@@ -338,6 +347,7 @@ export function ActiveWorkoutProvider({ children }: PropsWithChildren) {
       storageProblem,
       start,
       update,
+      startClock,
       discard,
       finish,
       retryReceipt,
