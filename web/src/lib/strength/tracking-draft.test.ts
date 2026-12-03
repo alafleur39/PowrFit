@@ -110,6 +110,37 @@ describe("setExerciseTracking", () => {
   });
 });
 
+describe("exerciseTracking without an explicit tracking (1.1-D review)", () => {
+  const bench = { exerciseId: "barbell-bench-press" } as const;
+
+  it("goes by the sets already in the draft, so drafts saved before 1.1 keep working", () => {
+    const weightSet = { reps: 5, weight: 135, unit: "lb" as const, done: true };
+    expect(exerciseTracking({ ...bench, sets: [weightSet] })).toBe("weight");
+    expect(exerciseTracking({ ...bench, sets: [{ ...weightSet, load: "bodyweight" }] })).toBe("bodyweight");
+    expect(exerciseTracking({ ...bench, sets: [{ ...weightSet, load: "assisted", assistWeight: 40 }] })).toBe(
+      "assisted"
+    );
+    const hold = draftWith("time").exercises[0].sets[0];
+    expect(exerciseTracking({ ...bench, sets: [hold] })).toBe("time");
+  });
+
+  it("uses the catalog when there are no sets", () => {
+    expect(exerciseTracking({ ...bench, sets: [] })).toBe("weight");
+  });
+
+  it("finishes a pre-1.1 draft without saving a tracking", () => {
+    // As 1.0 stored it: plain weight × reps, whatever the catalog says today.
+    const added = addExercise(createDraft({ id: "w1", now: T0, unit: "lb" }), "plank", T0);
+    const draft: WorkoutDraft = {
+      ...added,
+      exercises: [{ ...added.exercises[0], sets: [{ reps: 3, weight: 0, unit: "lb", done: true }] }],
+    };
+    const log = finishDraft(draft, T2);
+    expect(log.exercises[0]).not.toHaveProperty("tracking");
+    expect(log.exercises[0].sets[0]).toEqual({ reps: 3, weight: 0, unit: "lb", done: true });
+  });
+});
+
 describe("canCompleteSet per load", () => {
   const base = { reps: 8, weight: null, unit: "lb" as const, done: false };
 

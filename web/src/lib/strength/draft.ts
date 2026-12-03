@@ -130,12 +130,26 @@ function catalogTracking(exerciseId: string): TrackingType {
 /**
  * How an exercise's sets are logged in this workout (1.1-D). Cardio machines
  * are always "time": their sets are cardio sets and they can't be switched.
+ *
+ * Without an explicit `tracking`, the sets already in the draft decide, and
+ * the catalog only fills in what they can't say (bodyweight vs reps only, or
+ * no sets yet). A draft saved on the device before 1.1, or before the catalog
+ * re-tagged an exercise, holds plain weight × reps sets: going by today's
+ * catalog would label a plank's weight sets "Time" and save them with
+ * tracking "time" (1.1-D review).
  */
 export function exerciseTracking(
-  exercise: Pick<DraftExercise, "exerciseId" | "tracking">
+  exercise: Pick<DraftExercise, "exerciseId" | "tracking" | "sets">
 ): TrackingType {
   if (isCardioExercise(exercise.exerciseId)) return "time";
-  return exercise.tracking ?? catalogTracking(exercise.exerciseId);
+  if (exercise.tracking) return exercise.tracking;
+  const catalog = catalogTracking(exercise.exerciseId);
+  const first = exercise.sets[0];
+  if (!first) return catalog;
+  if (isDraftCardioSet(first)) return "time";
+  if (first.load === "assisted") return "assisted";
+  if (first.load === "bodyweight") return catalog === "reps" ? "reps" : "bodyweight";
+  return "weight";
 }
 
 function emptySet(exerciseId: string, unit: WeightUnit, tracking: TrackingType): DraftSet {

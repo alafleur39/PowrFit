@@ -20,14 +20,14 @@ async function addExercise(page: Page, search: string, name: RegExp) {
 
 async function trackBy(page: Page, exercise: string, option: string) {
   const card = page.getByRole("region", { name: exercise });
-  await card.getByRole("button", { name: new RegExp(`^Track ${exercise} by`) }).click();
+  await card.getByRole("button", { name: new RegExp(`^Track by: .*, ${exercise}$`) }).click();
   const sheet = page.getByRole("dialog", { name: "Track by" });
   const radio = sheet.getByRole("radio", { name: new RegExp(`^${option}`) });
   // Already tracked this way (catalog tag, 1.1-C): just close the sheet.
   if (await radio.isChecked()) await sheet.getByRole("button", { name: "Close" }).last().click();
   else await radio.check();
   await expect(sheet).toBeHidden();
-  await expect(card.getByRole("button", { name: `Track ${exercise} by: ${option}` })).toBeVisible();
+  await expect(card.getByRole("button", { name: `Track by: ${option}, ${exercise}` })).toBeVisible();
 }
 
 test("a push-up switched to Bodyweight ticks with only reps", async ({ page }) => {
@@ -46,7 +46,7 @@ test("a push-up switched to Bodyweight ticks with only reps", async ({ page }) =
   await expect(card.getByRole("button", { name: "Set 1 done" })).toBeVisible();
 
   // Ticked sets lock the tracking.
-  await card.getByRole("button", { name: /^Track Push-up by/ }).click();
+  await card.getByRole("button", { name: /^Track by: .*, Push-up$/ }).click();
   const sheet = page.getByRole("dialog", { name: "Track by" });
   await expect(sheet.getByText("Untick this exercise's sets to change how you track it.")).toBeVisible();
   await expect(sheet.getByRole("radio", { name: /^Time/ })).toBeDisabled();

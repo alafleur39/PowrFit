@@ -49,6 +49,13 @@ describe.skipIf(!tagged)("catalog tracking tags (1.1-C)", () => {
     expect(set).toEqual({ reps: null, weight: null, unit: "lb", done: false });
   });
 
+  it("keeps a draft saved before 1.1 as weight × reps, even for a now-timed exercise", () => {
+    // A plank started in 1.0 and resumed after the update holds weight sets.
+    const { exercise } = firstSet("side-plank");
+    const stale = { ...exercise, sets: [{ reps: 3, weight: 0, unit: "lb" as const, done: true }] };
+    expect(exerciseTracking(stale)).toBe("weight");
+  });
+
   it("gives timed exercises a time target in routines", () => {
     let routine = newRoutine({ id: "r1", now: T0 });
     routine = addRoutineExercise(routine, "side-plank", T0);

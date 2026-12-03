@@ -169,7 +169,8 @@ export function ExerciseCard({
               type="button"
               onClick={() => setTrackingOpen(true)}
               aria-haspopup="dialog"
-              aria-label={`Track ${exercise.exerciseName} by: ${TRACKING_LABELS[tracking]}`}
+              // Starts with the visible text so Voice Control's "Tap Track by" works.
+              aria-label={`Track by: ${TRACKING_LABELS[tracking]}, ${exercise.exerciseName}`}
               className="-ml-1 inline-flex min-h-11 items-center gap-1 rounded-input px-1 text-footnote font-medium text-muted-foreground hover:bg-surface-raised hover:text-foreground"
             >
               Track by: <span className="text-foreground">{TRACKING_LABELS[tracking]}</span>
